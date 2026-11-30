@@ -406,7 +406,7 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
     check('本机 WebDAV 可用', rootBefore.status === 207 && rootBefore.body.includes('/volume1/'), `${rootBefore.status}`)
     await js(`[...document.querySelectorAll('[role="tab"]')].find(t => t.textContent.includes('本机 WebDAV'))?.click()`)
     await waitFor(`document.querySelector('[data-testid="scope-include"]') !== null`)
-    check('局域网 WebDAV 默认关闭，旧的回环入口继续可用', await js<boolean>(`window.kura.dav.lanGet().then(s => !s.settings.enabled && s.settings.protocol === 'https' && !s.url && !s.passwordConfigured)`) && rootBefore.status === 207)
+    check('局域网 WebDAV 默认关闭，旧的回环入口继续可用', await js<boolean>(`window.kura.dav.lanGet().then(s => !s.settings.enabled && s.settings.protocol === 'https' && s.settings.username === 'kura' && !s.url && !s.passwordConfigured)`) && rootBefore.status === 207)
     check('文件页显示局域网共享设置', await waitFor(`document.querySelector('.kura-dav')?.innerText.includes('局域网共享')`))
     // 默认放行 /：先移除，再加 /volume1/docs，并排除一个不存在的子目录（验证排除列表能保存）
     await js(`document.querySelector('[data-testid="scope-include"] button[aria-label="移除 /"]')?.click()`)

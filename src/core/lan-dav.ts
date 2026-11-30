@@ -10,6 +10,7 @@ import type { Logger } from './log.js'
 
 export interface LanDavSettings {
   enabled: boolean
+  username: string
   protocol: 'http' | 'https'
   host: string
   port: number
@@ -21,8 +22,16 @@ export interface LanDavConfig extends LanDavSettings {
   password: string
 }
 
-export const lanDavDefaults: LanDavSettings = { enabled: false, protocol: 'https', host: '', port: 18007, certPath: '', keyPath: '' }
-export const lanDavUser = 'kura'
+export const lanDavDefaults: LanDavSettings = { enabled: false, username: 'kura', protocol: 'https', host: '', port: 18007, certPath: '', keyPath: '' }
+
+const failureLimit = 5
+const failureWindowMs = 60_000
+const lockMs = 30_000
+const trackedPeerLimit = 1024
+
+export function validLanDavUsername(value: string): boolean {
+  return value.length >= 1 && value.length <= 64 && !/[:\x00-\x1f\x7f]/.test(value)
+}
 
 export function lanDavAddresses(): string[] {
   return [...new Set(Object.values(networkInterfaces()).flat().flatMap((entry) => {
@@ -58,12 +67,17 @@ export class LanDavServer {
 
   async start(config: LanDavConfig): Promise<void> {
     if (this.active) throw new Error('局域网 WebDAV 已在运行')
-    const { host, port, protocol, password } = config
+    const { host, port, protocol, username, password } = config
     if (protocol !== 'http' && protocol !== 'https') throw new Error('请选择 HTTP 或 HTTPS')
     if (!lanDavAddresses().includes(host)) throw new Error('请选择本机当前可用的局域网 IPv4 地址')
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('局域网端口不合法')
-    if (password.length < 16 || Buffer.byteLength(password) > 200) throw new Error('共享密码至少 16 个字符，最多 200 字节')
-    const expected = createHash('sha256').update(lanDavUser + ':' + password).digest()
+    if (!validLanDavUsername(username)) throw new Error('共享用户名须为 1–64 个字符，且不能包含冒号或控制字符')
+    if ([...password].length < 8 || Buffer.byteLength(password) > 200) throw new Error('共享密码至少 8 个字符，最多 200 字节')
+    const expected = createHash('sha256').update(username + ':' + password).digest()
+    const failures = new Map<string, { count: number; until: number }>()
+    const limit = (res: Parameters<RequestListener>[1], retryMs: number) => {
+      res.writeHead(429, { 'retry-after': String(Math.ceil(retryMs / 1000)), 'cache-control': 'no-store' }).end()
+    }
     const authorityWithPort = host + ':' + port
     const authority = port === (protocol === 'https' ? 443 : 80) ? host : authorityWithPort
     const base = protocol + '://' + authority
@@ -76,13 +90,42 @@ export class LanDavServer {
         return
       }
 
-      const authorization = /^Basic ([A-Za-z0-9+/=]{1,512})$/i.exec(req.headers.authorization ?? '')
+      const peer = req.socket.remoteAddress ?? ''
+      const now = Date.now()
+      const previous = failures.get(peer)
+      const recent = previous && previous.until > now ? previous : undefined
+      if (recent && recent.count >= failureLimit) {
+        limit(res, recent.until - now)
+        return
+      }
+
+      const authorization = /^Basic ([A-Za-z0-9+/=]{1,1024})$/i.exec(req.headers.authorization ?? '')
       const credentials = authorization ? Buffer.from(authorization[1]!, 'base64') : Buffer.alloc(0)
       const supplied = createHash('sha256').update(credentials).digest()
       if (!timingSafeEqual(supplied, expected)) {
+        // 客户端通常先发一个不带凭据的请求来获取登录挑战，这不算输错密码。
+        if (req.headers.authorization) {
+          if (!previous && failures.size >= trackedPeerLimit) {
+            for (const [address, entry] of failures) {
+              if (entry.until <= now) failures.delete(address)
+            }
+            if (failures.size >= trackedPeerLimit) {
+              limit(res, lockMs)
+              return
+            }
+          }
+          const count = (recent?.count ?? 0) + 1
+          if (count >= failureLimit) {
+            failures.set(peer, { count, until: now + lockMs })
+            limit(res, lockMs)
+            return
+          }
+          failures.set(peer, { count, until: recent?.until ?? now + failureWindowMs })
+        }
         res.writeHead(401, { 'www-authenticate': 'Basic realm="Kura WebDAV", charset="UTF-8"', 'cache-control': 'no-store' }).end()
         return
       }
+      failures.delete(peer)
       delete req.headers.authorization
       void handleDavRequest(req, res, { limits: () => davServerDefaults, upstream: this.upstream, log: this.log })
         .catch((error) => {

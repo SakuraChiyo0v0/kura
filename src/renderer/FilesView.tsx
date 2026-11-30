@@ -711,8 +711,8 @@ function LanDavPanel() {
   const dirty = JSON.stringify(draft) !== JSON.stringify(status.settings) || Boolean(password)
   const addresses = [...new Set([...status.addresses, ...(draft.host ? [draft.host] : [])])]
   const usesHttps = draft.protocol === 'https'
-  const ready = !draft.enabled || Boolean(draft.host && (!usesHttps || (draft.certPath.trim() && draft.keyPath.trim())) &&
-    (password ? password.length >= 16 : status.passwordConfigured) && draft.port > 0 && draft.port <= 65535)
+  const ready = !draft.enabled || Boolean(draft.username.trim() && draft.host && (!usesHttps || (draft.certPath.trim() && draft.keyPath.trim())) &&
+    (password ? [...password].length >= 8 : status.passwordConfigured) && draft.port > 0 && draft.port <= 65535)
 
   return (
     <Section
@@ -755,12 +755,14 @@ function LanDavPanel() {
             <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} />
             <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
           </>}
+          <TextField label="共享用户名" value={draft.username} maxLength={64} autoComplete="username"
+            onChange={(e) => set('username', e.target.value)} />
           <TextField label="共享密码" type="password" autoComplete="new-password" value={password}
-            placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 16 个字符'}
+            placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 8 个字符'}
             onChange={(e) => setPassword(e.target.value)} />
         </div>
         <p className="kura-form__note">
-          手机端用户名为 <code>{status.username}</code>。{usesHttps ? '证书须包含所选 IP，且受手机信任。' : 'HTTP 不加密共享密码和文件内容，请只在信任的网络使用。'}
+          {usesHttps ? '证书须包含所选 IP，且受手机信任。' : 'HTTP 不加密共享密码和文件内容，请只在信任的网络使用。'}
           Windows 防火墙须允许所选端口。
         </p>
       </>}

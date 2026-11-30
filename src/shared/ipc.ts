@@ -249,6 +249,7 @@ export interface DavStatusView {
 
 export interface LanDavSettingsView {
   enabled: boolean
+  username: string
   protocol: 'http' | 'https'
   host: string
   port: number
@@ -260,7 +261,6 @@ export interface LanDavStatusView {
   settings: LanDavSettingsView
   addresses: string[]
   url: string
-  username: string
   passwordConfigured: boolean
   lastError: string
 }

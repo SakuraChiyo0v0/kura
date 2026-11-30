@@ -9,7 +9,7 @@ import { normalizeDavPath } from '../core/dav-scope.js'
 import { DavServer, davServerDefaults, type DavServerSettings } from '../core/dav-server.js'
 import { errorMessage } from '../core/errors.js'
 import type { HttpRequester } from '../core/http.js'
-import { LanDavServer, lanDavAddresses, lanDavDefaults, lanDavUser, type LanDavConfig } from '../core/lan-dav.js'
+import { LanDavServer, lanDavAddresses, lanDavDefaults, validLanDavUsername, type LanDavConfig } from '../core/lan-dav.js'
 import { silentLogger, type Logger } from '../core/log.js'
 import type { Mirror } from '../core/mirror.js'
 import { browseApiPath, checkScope, parseBrowse, parseScope, scopeApiPath } from '../core/nas-scope.js'
@@ -247,7 +247,11 @@ export class LocalDavService {
     }
     await this.serialLan(async () => {
       const saved = this.lanVault.load()
-      this.lanConfig = { ...this.lanConfig, ...saved, protocol: saved?.protocol ?? lanDavDefaults.protocol }
+      this.lanConfig = {
+        ...this.lanConfig, ...saved,
+        protocol: saved?.protocol ?? lanDavDefaults.protocol,
+        username: saved?.username ?? lanDavDefaults.username,
+      }
       if (!this.lanConfig.enabled) return
       try {
         await this.lan.start(this.lanConfig)
@@ -267,7 +271,6 @@ export class LocalDavService {
       settings,
       addresses: lanDavAddresses(),
       url: this.lan.url,
-      username: lanDavUser,
       passwordConfigured: Boolean(password),
       lastError: this.lanError,
     }
@@ -283,8 +286,11 @@ export class LocalDavService {
     return this.serialLan(async () => {
       const previous = this.lanConfig
       if (input.protocol !== 'http' && input.protocol !== 'https') throw new Error('请选择 HTTP 或 HTTPS')
+      const username = input.username.trim()
+      if (!validLanDavUsername(username)) throw new Error('共享用户名须为 1–64 个字符，且不能包含冒号或控制字符')
       const next: LanDavConfig = {
         enabled: input.enabled === true,
+        username,
         protocol: input.protocol,
         host: input.host.trim(),
         port: input.port,
