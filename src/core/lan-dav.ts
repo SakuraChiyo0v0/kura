@@ -1,6 +1,7 @@
 import { createHash, timingSafeEqual, X509Certificate } from 'node:crypto'
 import { readFileSync } from 'node:fs'
-import { createServer, type Server } from 'node:https'
+import { createServer as createHttpServer, type RequestListener, type Server } from 'node:http'
+import { createServer as createHttpsServer } from 'node:https'
 import { networkInterfaces } from 'node:os'
 import type { Duplex } from 'node:stream'
 import { davServerDefaults, handleDavRequest } from './dav-server.js'
@@ -9,6 +10,7 @@ import type { Logger } from './log.js'
 
 export interface LanDavSettings {
   enabled: boolean
+  protocol: 'http' | 'https'
   host: string
   port: number
   certPath: string
@@ -19,7 +21,7 @@ export interface LanDavConfig extends LanDavSettings {
   password: string
 }
 
-export const lanDavDefaults: LanDavSettings = { enabled: false, host: '', port: 18007, certPath: '', keyPath: '' }
+export const lanDavDefaults: LanDavSettings = { enabled: false, protocol: 'https', host: '', port: 18007, certPath: '', keyPath: '' }
 export const lanDavUser = 'kura'
 
 export function lanDavAddresses(): string[] {
@@ -30,6 +32,16 @@ export function lanDavAddresses(): string[] {
       ? [entry.address]
       : []
   }))].sort()
+}
+
+function lanDavTls({ host, certPath, keyPath }: LanDavSettings): { cert: Buffer; key: Buffer } {
+  if (!certPath || !keyPath) throw new Error('启用 HTTPS 前需填写证书和私钥路径')
+  const cert = readFileSync(certPath)
+  const key = readFileSync(keyPath)
+  const leaf = new X509Certificate(cert)
+  if (!leaf.checkIP(host)) throw new Error('HTTPS 证书的 IP 地址与所选局域网地址不匹配')
+  if (Date.now() < Date.parse(leaf.validFrom) || Date.now() > Date.parse(leaf.validTo)) throw new Error('HTTPS 证书不在有效期内')
+  return { cert, key }
 }
 
 export class LanDavServer {
@@ -46,22 +58,19 @@ export class LanDavServer {
 
   async start(config: LanDavConfig): Promise<void> {
     if (this.active) throw new Error('局域网 WebDAV 已在运行')
-    const { host, port, certPath, keyPath, password } = config
+    const { host, port, protocol, password } = config
+    if (protocol !== 'http' && protocol !== 'https') throw new Error('请选择 HTTP 或 HTTPS')
     if (!lanDavAddresses().includes(host)) throw new Error('请选择本机当前可用的局域网 IPv4 地址')
     if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error('局域网端口不合法')
-    if (!certPath || !keyPath) throw new Error('启用局域网共享前需填写 HTTPS 证书和私钥路径')
     if (password.length < 16 || Buffer.byteLength(password) > 200) throw new Error('共享密码至少 16 个字符，最多 200 字节')
-    const cert = readFileSync(certPath)
-    const key = readFileSync(keyPath)
-    const leaf = new X509Certificate(cert)
-    if (!leaf.checkIP(host)) throw new Error('HTTPS 证书的 IP 地址与所选局域网地址不匹配')
-    if (Date.now() < Date.parse(leaf.validFrom) || Date.now() > Date.parse(leaf.validTo)) throw new Error('HTTPS 证书不在有效期内')
     const expected = createHash('sha256').update(lanDavUser + ':' + password).digest()
-    const authority = port === 443 ? host : host + ':' + port
-    const server = createServer({ cert, key, minVersion: 'TLSv1.2', requestTimeout: 0 }, (req, res) => {
+    const authorityWithPort = host + ':' + port
+    const authority = port === (protocol === 'https' ? 443 : 80) ? host : authorityWithPort
+    const base = protocol + '://' + authority
+    const listener: RequestListener = (req, res) => {
       const origin = req.headers.origin
       const site = req.headers['sec-fetch-site']
-      if ((req.headers.host !== authority && req.headers.host !== host + ':' + port) || (origin && origin !== 'https://' + authority) ||
+      if ((req.headers.host !== authority && req.headers.host !== authorityWithPort) || (origin && origin !== base) ||
           (site && site !== 'same-origin' && site !== 'none')) {
         res.writeHead(403).end()
         return
@@ -81,7 +90,11 @@ export class LanDavServer {
           if (res.headersSent) res.destroy()
           else res.writeHead(500).end()
         })
-    })
+    }
+    const options = { requestTimeout: 0 }
+    const server = protocol === 'https'
+      ? createHttpsServer({ ...options, ...lanDavTls(config), minVersion: 'TLSv1.2' }, listener)
+      : createHttpServer(options, listener)
     const sockets = new Set<Duplex>()
     server.on('connection', (socket) => {
       sockets.add(socket)
@@ -96,7 +109,7 @@ export class LanDavServer {
         resolve()
       })
     })
-    this.active = { server, sockets, url: 'https://' + authority + '/' }
+    this.active = { server, sockets, url: base + '/' }
   }
 
   async close(): Promise<void> {

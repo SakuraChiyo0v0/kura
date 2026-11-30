@@ -246,7 +246,8 @@ export class LocalDavService {
       ;(this.deps.log ?? silentLogger).warn('本机 WebDAV 启动失败', { err: errorMessage(error) })
     }
     await this.serialLan(async () => {
-      this.lanConfig = this.lanVault.load() ?? this.lanConfig
+      const saved = this.lanVault.load()
+      this.lanConfig = { ...this.lanConfig, ...saved, protocol: saved?.protocol ?? lanDavDefaults.protocol }
       if (!this.lanConfig.enabled) return
       try {
         await this.lan.start(this.lanConfig)
@@ -281,8 +282,10 @@ export class LocalDavService {
   saveLan(input: LanDavSettingsView, password?: string): Promise<LanDavStatusView> {
     return this.serialLan(async () => {
       const previous = this.lanConfig
+      if (input.protocol !== 'http' && input.protocol !== 'https') throw new Error('请选择 HTTP 或 HTTPS')
       const next: LanDavConfig = {
         enabled: input.enabled === true,
+        protocol: input.protocol,
         host: input.host.trim(),
         port: input.port,
         certPath: input.certPath.trim(),

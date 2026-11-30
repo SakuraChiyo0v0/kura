@@ -249,6 +249,7 @@ export interface DavStatusView {
 
 export interface LanDavSettingsView {
   enabled: boolean
+  protocol: 'http' | 'https'
   host: string
   port: number
   certPath: string

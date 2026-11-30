@@ -710,7 +710,8 @@ function LanDavPanel() {
   const set = <K extends keyof LanDavSettingsView>(key: K, value: LanDavSettingsView[K]) => setDraft({ ...draft, [key]: value })
   const dirty = JSON.stringify(draft) !== JSON.stringify(status.settings) || Boolean(password)
   const addresses = [...new Set([...status.addresses, ...(draft.host ? [draft.host] : [])])]
-  const ready = !draft.enabled || Boolean(draft.host && draft.certPath.trim() && draft.keyPath.trim() &&
+  const usesHttps = draft.protocol === 'https'
+  const ready = !draft.enabled || Boolean(draft.host && (!usesHttps || (draft.certPath.trim() && draft.keyPath.trim())) &&
     (password ? password.length >= 16 : status.passwordConfigured) && draft.port > 0 && draft.port <= 65535)
 
   return (
@@ -722,7 +723,7 @@ function LanDavPanel() {
     >
       <SwitchField
         label="局域网共享"
-        description="让手机等同网设备通过 HTTPS 访问。沿用下方 NAS 暴露范围和只读设置。"
+        description="让手机等同网设备访问。沿用下方 NAS 暴露范围和只读设置。"
         checked={draft.enabled}
         onCheckedChange={(enabled) => setDraft({ ...draft, enabled, host: draft.host || status.addresses[0] || '' })}
       />
@@ -744,14 +745,23 @@ function LanDavPanel() {
           />
           <TextField label="局域网端口" inputMode="numeric" value={String(draft.port)}
             onChange={(e) => set('port', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)} />
-          <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} />
-          <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
+          <SelectField
+            label="连接协议"
+            value={draft.protocol}
+            options={[{ value: 'https', label: 'HTTPS' }, { value: 'http', label: 'HTTP' }]}
+            onValueChange={(value) => set('protocol', value === 'http' ? 'http' : 'https')}
+          />
+          {usesHttps && <>
+            <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} />
+            <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
+          </>}
           <TextField label="共享密码" type="password" autoComplete="new-password" value={password}
             placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 16 个字符'}
             onChange={(e) => setPassword(e.target.value)} />
         </div>
         <p className="kura-form__note">
-          手机端用户名为 <code>{status.username}</code>。证书须包含所选 IP，且受手机信任。Windows 防火墙须允许所选端口。
+          手机端用户名为 <code>{status.username}</code>。{usesHttps ? '证书须包含所选 IP，且受手机信任。' : 'HTTP 不加密共享密码和文件内容，请只在信任的网络使用。'}
+          Windows 防火墙须允许所选端口。
         </p>
       </>}
       {status.lastError && <p className="kura-card__error">{status.lastError}</p>}
