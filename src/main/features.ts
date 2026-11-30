@@ -9,15 +9,19 @@ import { normalizeDavPath } from '../core/dav-scope.js'
 import { DavServer, davServerDefaults, type DavServerSettings } from '../core/dav-server.js'
 import { errorMessage } from '../core/errors.js'
 import type { HttpRequester } from '../core/http.js'
+import { LanDavServer, lanDavAddresses, lanDavDefaults, lanDavUser, type LanDavConfig } from '../core/lan-dav.js'
 import { silentLogger, type Logger } from '../core/log.js'
 import type { Mirror } from '../core/mirror.js'
 import { browseApiPath, checkScope, parseBrowse, parseScope, scopeApiPath } from '../core/nas-scope.js'
 import { readJson, writeJsonAtomic } from '../core/store.js'
+import type { CredentialVault } from './vault.js'
 import type {
   DavCheckResult,
   NasDirListing,
   DavSettingsView,
   DavStatusView,
+  LanDavSettingsView,
+  LanDavStatusView,
   DbExecView,
   DockerStreamEvent,
   DockerStreamKind,
@@ -211,8 +215,16 @@ export function safeLocalName(name: string): string {
 export class LocalDavService {
   readonly server: DavServer
   private readonly file: string
+  private readonly lan: LanDavServer
+  private lanConfig: LanDavConfig = { ...lanDavDefaults, password: '' }
+  private lanError = ''
+  private lanQueue: Promise<unknown> = Promise.resolve()
 
-  constructor(private readonly deps: FeatureDeps) {
+  constructor(
+    private readonly deps: FeatureDeps,
+    private readonly lanVault: CredentialVault<LanDavConfig>,
+  ) {
+    this.lan = new LanDavServer(() => requireMirror(deps).internalEndpoint(webdavService), deps.log)
     this.file = join(deps.dataDir, 'webdav.json')
     const saved = readJson<Partial<DavServerSettings>>(this.file)
     // 冒烟时换一个空闲端口：默认 18006 可能被日常在跑的 Kura 占着
@@ -233,10 +245,71 @@ export class LocalDavService {
     } catch (error) {
       ;(this.deps.log ?? silentLogger).warn('本机 WebDAV 启动失败', { err: errorMessage(error) })
     }
+    await this.serialLan(async () => {
+      this.lanConfig = this.lanVault.load() ?? this.lanConfig
+      if (!this.lanConfig.enabled) return
+      try {
+        await this.lan.start(this.lanConfig)
+      } catch (error) {
+        this.lanError = errorMessage(error)
+      }
+    })
   }
 
-  close(): Promise<void> {
-    return this.server.close()
+  async close(): Promise<void> {
+    await Promise.all([this.server.close(), this.serialLan(() => this.lan.close())])
+  }
+
+  lanView(): LanDavStatusView {
+    const { password, ...settings } = this.lanConfig
+    return {
+      settings,
+      addresses: lanDavAddresses(),
+      url: this.lan.url,
+      username: lanDavUser,
+      passwordConfigured: Boolean(password),
+      lastError: this.lanError,
+    }
+  }
+
+  private serialLan<T>(job: () => Promise<T>): Promise<T> {
+    const run = this.lanQueue.then(job)
+    this.lanQueue = run.catch(() => {})
+    return run
+  }
+
+  saveLan(input: LanDavSettingsView, password?: string): Promise<LanDavStatusView> {
+    return this.serialLan(async () => {
+      const previous = this.lanConfig
+      const next: LanDavConfig = {
+        enabled: input.enabled === true,
+        host: input.host.trim(),
+        port: input.port,
+        certPath: input.certPath.trim(),
+        keyPath: input.keyPath.trim(),
+        password: password || previous.password,
+      }
+      const wasRunning = Boolean(this.lan.url)
+      await this.lan.close()
+      try {
+        if (next.enabled) await this.lan.start(next)
+        this.lanVault.save(next)
+      } catch (error) {
+        await this.lan.close()
+        if (wasRunning) {
+          try {
+            await this.lan.start(previous)
+          } catch (restoreError) {
+            this.lanError = errorMessage(restoreError)
+            throw new Error('保存失败：' + errorMessage(error) + '，恢复原监听也失败：' + this.lanError)
+          }
+        }
+        throw error
+      }
+      this.lanConfig = next
+      this.lanError = ''
+      return this.lanView()
+    })
   }
 
   view(): DavStatusView {

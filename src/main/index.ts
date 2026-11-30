@@ -26,6 +26,7 @@ import {
   type CacheDoctorSettingsView,
   type CacheDoctorStateView,
   type DavSettingsView,
+  type LanDavSettingsView,
   type KuraBootstrap,
   type ModulesStatusView,
   type MountSettingsView,
@@ -87,7 +88,7 @@ const connection = new ConnectionService(
 
 const featureDeps = { mirror: () => connection.current(), dataDir: userData, log, request: smokeRequester() }
 const files = new FileService(featureDeps)
-const localDav = new LocalDavService(featureDeps)
+const localDav = new LocalDavService(featureDeps, new CredentialVault(join(userData, 'webdav-lan.json'), safeStorage))
 const nasScope = new NasScopeService(featureDeps)
 const terminals = new TerminalService(
   featureDeps,
@@ -445,6 +446,8 @@ function registerKuraIpc(): void {
   // ---- 本机 WebDAV ----
   router.handle(ch.davGet, () => localDav.view())
   router.handle(ch.davSave, (_event, settings: DavSettingsView) => localDav.save(settings))
+  router.handle(ch.davLanGet, () => localDav.lanView())
+  router.handle(ch.davLanSave, (_event, settings: LanDavSettingsView, password?: string) => localDav.saveLan(settings, password))
   router.handle(ch.davCheck, (_event, path: string) => nasScope.check(String(path)))
 
   // ---- NAS 侧暴露范围（走网关读写 kura-server 上的那一份）----

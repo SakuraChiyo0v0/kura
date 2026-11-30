@@ -22,13 +22,14 @@ import {
   MotionTabs,
   ProgressBar,
   Section,
+  SelectField,
   StatusBadge,
   SwitchField,
   TextField,
   useToast,
 } from '@sakura-ui/react'
 import { humanBytes } from '../core/stats.js'
-import type { DavSettingsView, DavStatusView, FileEntry, NasDirListing, NasScopeCheck, NasScopeView, Transfer } from '../shared/ipc.js'
+import type { DavSettingsView, DavStatusView, FileEntry, LanDavSettingsView, LanDavStatusView, NasDirListing, NasScopeCheck, NasScopeView, Transfer } from '../shared/ipc.js'
 
 const icon = { size: 16, strokeWidth: 1.7, 'aria-hidden': true } as const
 
@@ -680,8 +681,99 @@ function LocalDavPanel() {
         </div>
       </Section>
 
+      <LanDavPanel />
       <NasScopePanel />
     </div>
+  )
+}
+
+function LanDavPanel() {
+  const toast = useToast()
+  const [status, setStatus] = useState<LanDavStatusView | null>(null)
+  const [draft, setDraft] = useState<LanDavSettingsView | null>(null)
+  const [password, setPassword] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [loadError, setLoadError] = useState('')
+
+  useEffect(() => {
+    void window.kura?.dav.lanGet()
+      .then((next) => {
+        setStatus(next)
+        setDraft(next.settings)
+      })
+      .catch((caught: Error) => setLoadError(caught.message))
+  }, [])
+
+  if (!status || !draft) {
+    return loadError ? <Section title="局域网 WebDAV"><Banner tone="danger" description={loadError} /></Section> : null
+  }
+  const set = <K extends keyof LanDavSettingsView>(key: K, value: LanDavSettingsView[K]) => setDraft({ ...draft, [key]: value })
+  const dirty = JSON.stringify(draft) !== JSON.stringify(status.settings) || Boolean(password)
+  const addresses = [...new Set([...status.addresses, ...(draft.host ? [draft.host] : [])])]
+  const ready = !draft.enabled || Boolean(draft.host && draft.certPath.trim() && draft.keyPath.trim() &&
+    (password ? password.length >= 16 : status.passwordConfigured) && draft.port > 0 && draft.port <= 65535)
+
+  return (
+    <Section
+      title="局域网 WebDAV"
+      actions={<StatusBadge tone={status.url ? 'success' : status.settings.enabled ? 'danger' : 'neutral'} dot size="sm">
+        {status.url ? '运行中' : status.settings.enabled ? '监听失败' : '已关闭'}
+      </StatusBadge>}
+    >
+      <SwitchField
+        label="局域网共享"
+        description="让手机等同网设备通过 HTTPS 访问。沿用下方 NAS 暴露范围和只读设置。"
+        checked={draft.enabled}
+        onCheckedChange={(enabled) => setDraft({ ...draft, enabled, host: draft.host || status.addresses[0] || '' })}
+      />
+      {status.url && <div className="kura-card__addr">
+        <code className="kura-card__local" data-testid="dav-lan-url">{status.url}</code>
+        <Button size="sm" variant="ghost" onClick={() => {
+          void window.kura!.copyText(status.url)
+            .then(() => toast.notify({ title: '已复制', description: status.url, tone: 'success' }))
+            .catch((caught: Error) => toast.notify({ title: '复制失败', description: caught.message, tone: 'error' }))
+        }}>复制</Button>
+      </div>}
+      {draft.enabled && <>
+        <div className="kura-dav__basics">
+          <SelectField
+            label="监听地址"
+            value={draft.host}
+            options={addresses.map((address) => ({ value: address, label: address }))}
+            onValueChange={(value) => set('host', value)}
+          />
+          <TextField label="局域网端口" inputMode="numeric" value={String(draft.port)}
+            onChange={(e) => set('port', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)} />
+          <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} />
+          <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
+          <TextField label="共享密码" type="password" autoComplete="new-password" value={password}
+            placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 16 个字符'}
+            onChange={(e) => setPassword(e.target.value)} />
+        </div>
+        <p className="kura-form__note">
+          手机端用户名为 <code>{status.username}</code>。证书须包含所选 IP，且受手机信任。Windows 防火墙须允许所选端口。
+        </p>
+      </>}
+      {status.lastError && <p className="kura-card__error">{status.lastError}</p>}
+      <div className="kura-form__actions">
+        <Button disabled={(!dirty && !status.lastError) || saving || !ready} onClick={() => {
+          setSaving(true)
+          void window.kura!.dav.lanSave(draft, draft.enabled ? password || undefined : undefined)
+            .then((next) => {
+              setStatus(next)
+              setDraft(next.settings)
+              setPassword('')
+              toast.notify({ title: '已保存', tone: 'success' })
+            })
+            .catch((caught: Error) => toast.notify({ title: '保存失败', description: caught.message, tone: 'error', duration: 0 }))
+            .finally(() => setSaving(false))
+        }}>{saving ? '保存中…' : '保存共享设置'}</Button>
+        <Button variant="ghost" disabled={!dirty || saving} onClick={() => {
+          setDraft(status.settings)
+          setPassword('')
+        }}>撤销改动</Button>
+      </div>
+    </Section>
   )
 }
 

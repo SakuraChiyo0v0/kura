@@ -87,6 +87,8 @@ const kura: KuraBridge = {
     get: () => invoke(ch.davGet),
     save: (settings) => invoke(ch.davSave, settings),
     check: (path) => invoke(ch.davCheck, path),
+    lanGet: () => invoke(ch.davLanGet),
+    lanSave: (settings, password) => invoke(ch.davLanSave, settings, password),
   },
   nasScope: {
     get: () => invoke(ch.nasScopeGet),

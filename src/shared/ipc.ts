@@ -93,6 +93,8 @@ export const kuraChannels = {
   davGet: 'kura:dav:get',
   davSave: 'kura:dav:save',
   davCheck: 'kura:dav:check',
+  davLanGet: 'kura:dav:lan-get',
+  davLanSave: 'kura:dav:lan-save',
   // ---- v0.2 NAS 侧 WebDAV 暴露范围（放在 NAS 的 kura-server 上，走网关读写）----
   nasScopeGet: 'kura:nas-scope:get',
   nasScopeSave: 'kura:nas-scope:save',
@@ -243,6 +245,23 @@ export interface DavStatusView {
   bytesDown: number
   /** 服务端清单里有没有 webdav 服务 */
   available: boolean
+}
+
+export interface LanDavSettingsView {
+  enabled: boolean
+  host: string
+  port: number
+  certPath: string
+  keyPath: string
+}
+
+export interface LanDavStatusView {
+  settings: LanDavSettingsView
+  addresses: string[]
+  url: string
+  username: string
+  passwordConfigured: boolean
+  lastError: string
 }
 
 export interface DavCheckResult {
@@ -484,6 +503,8 @@ export interface KuraBridge {
     get(): Promise<DavStatusView>
     save(settings: DavSettingsView): Promise<DavStatusView>
     check(path: string): Promise<DavCheckResult>
+    lanGet(): Promise<LanDavStatusView>
+    lanSave(settings: LanDavSettingsView, password?: string): Promise<LanDavStatusView>
   }
   /** NAS 侧那份暴露范围（kura-server 上的 `state/webdav.json`）。**唯一**一份范围配置。 */
   nasScope: {
