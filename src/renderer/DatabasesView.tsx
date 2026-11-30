@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { CircleStop, Copy, Database, Ellipsis, KeyRound, Play, Plus, RefreshCw, RotateCcw, Server, Table2, Trash2 } from 'lucide-react'
+import { Cable, CircleStop, Copy, Database, Ellipsis, KeyRound, Play, Plus, RefreshCw, RotateCcw, Server, Table2, Trash2 } from 'lucide-react'
 import {
   ActionMenu,
   Banner,
@@ -18,6 +18,7 @@ import {
   type StatusTone,
 } from '@sakura-ui/react'
 import { useSettings } from '@sakura-ui/electron-react'
+import { SettingsCard, SettingsExpander, SettingsGroup, SettingsRow } from './settings-ui.js'
 import type { DatabaseTemplate, DatabaseView as DbView, DbEngine, TunnelStatus, VersionList } from '../shared/ipc.js'
 import { kuraSettingsDefaults, type KuraSettings } from '../shared/settings.js'
 import { DatabasesRedisView } from './DatabasesRedisView.js'
@@ -117,14 +118,16 @@ function formatBytes(n: number): string {
 /** 复制一行：左边标签 + 值，右边一个复制按钮。 */
 function CopyRow({ label, value, onCopy }: { label: string; value: string; onCopy: () => void }): React.JSX.Element {
   return (
-    <div className="kura-db-copy" data-testid={`copy-${label}`}>
-      <div>
-        <span className="kura-form__note">{label}</span>
+    <div className="kura-set-row kura-db-copy" data-testid={`copy-${label}`}>
+      <div className="kura-set-card__text">
+        <div className="kura-set-card__title">{label}</div>
         <code className="kura-db-copy__value">{value}</code>
       </div>
-      <Button size="sm" variant="ghost" icon={<Copy {...icon} />} onClick={onCopy} aria-label={`复制${label}`}>
-        复制
-      </Button>
+      <div className="kura-set-control">
+        <Button size="sm" variant="ghost" icon={<Copy {...icon} />} onClick={onCopy} aria-label={`复制${label}`}>
+          复制
+        </Button>
+      </div>
     </div>
   )
 }
@@ -541,103 +544,115 @@ function ConnectTab({
     }
   }
 
+  const big = { size: 20, strokeWidth: 1.7, 'aria-hidden': true } as const
+  const cli = port ? cliExample(db, host, port) : ''
   return (
-    <Section title="连接信息" description="本机程序连这里的地址就能用这个数据库（在家直连、在外走中继，都一样）。">
-      <div className="kura-db-connect">
-        <SelectField
-          label="数据库"
-          data-testid="db-picker"
-          value={selected || null}
-          onValueChange={onSelect}
-          options={databases.map((d) => ({ value: d.name, label: `${d.name}（${engineLabel[d.engine]}）` }))}
-        />
-
-        {!tunnelAvailable ? (
-          <Banner tone="neutral" description="隧道只对 Kura 装过、或能认出引擎的数据库开放。先装一个，或从列表里挑一个。" />
-        ) : null}
-
-        <SwitchField
-          label="开一条本机隧道"
-          description={`把 NAS 上这个数据库的端口开在本机 127.0.0.1 上。数据库本身不会发布到 NAS 的局域网，只有这台电脑上的程序能连。${tunnel?.lastError ? `（上次失败：${tunnel.lastError}）` : ''}`}
-          checked={tunnel?.enabled ?? false}
-          onCheckedChange={(enabled) => void setEnabled(enabled)}
-        />
-
-        {tunnel?.enabled && !tunnel.running ? (
-          <Banner tone="warning" title="隧道没有监听成功" description={`本机 ${tunnel.port} 端口绑不上（可能被别的程序占了）。换一个端口再试。`} />
-        ) : null}
-
-        <div className="kura-db-portrow">
-          <TextField
-            label="本机端口"
-            value={String(tunnel?.port ?? '')}
-            inputMode="numeric"
-            onChange={(e) => {
-              const next = Number(e.target.value)
-              if (!Number.isInteger(next) || next < 1 || next > 65535) return
-              void window
-                .kura!.databases.tunnelSetPort(db.name, next)
-                .then(onRefresh)
-                .catch((caught: Error) => toast.notify({ title: '改端口失败', description: caught.message, tone: 'error', duration: 0 }))
-            }}
+    <div className="kura-db-connect kura-settings-page">
+      <SettingsGroup title="连接信息">
+        <SettingsCard icon={<Database {...big} />} title="数据库" description="本机程序连这里的地址就能用它，在家直连、在外走中继都一样">
+          <SelectField
+            label="数据库"
+            data-testid="db-picker"
+            value={selected || null}
+            onValueChange={onSelect}
+            options={databases.map((d) => ({ value: d.name, label: `${d.name}（${engineLabel[d.engine]}）` }))}
           />
-          <Button
-            variant="ghost"
-            icon={<RefreshCw {...icon} />}
-            onClick={() => {
-              void window.kura!.databases
-                .tunnelPickPort()
-                .then((free) => window.kura!.databases.tunnelSetPort(db.name, free))
-                .then(onRefresh)
-                .catch((caught: Error) => toast.notify({ title: '挑端口失败', description: caught.message, tone: 'error', duration: 0 }))
-            }}
-          >
-            自动挑一个空闲端口
-          </Button>
-        </div>
+        </SettingsCard>
 
-        {port ? (
-          <div className="kura-db-copies">
-            <CopyRow label="连接地址" value={`${host}:${port}`} onCopy={() => void copy(`${host}:${port}`, '地址')} />
-            <CopyRow label="连接串" value={shownUri} onCopy={() => void copy(uri, '连接串')} />
-            {cliExample(db, host, port) ? <CopyRow label="命令行" value={cliExample(db, host, port)} onCopy={() => void copy(cliExample(db, host, port), '命令')} /> : null}
-            <div className="kura-db-copies__foot">
-              <Button
-                size="sm"
-                variant="ghost"
-                onClick={() => {
-                  if (password) {
-                    setPassword('')
-                    return
-                  }
-                  void window.kura!.databases
-                    .info(db.name, true)
-                    .then((info) => {
-                      setPassword(info.password ?? '')
-                      if (!info.password) toast.notify({ title: '读不到口令', description: '这个数据库不是 Kura 装的，或项目 .env 里没有口令', tone: 'warning' })
-                    })
-                    .catch((caught: Error) => toast.notify({ title: '读口令失败', description: caught.message, tone: 'error', duration: 0 }))
-                }}
-              >
-                {password ? '隐藏口令' : '显示口令'}
-              </Button>
-              <span className="kura-form__note">口令存在 NAS 上项目的 .env 里（唯一真相），Kura 不另存一份。</span>
-            </div>
-          </div>
-        ) : (
-          <Banner tone="neutral" description="打开上面的「开一条本机隧道」，这里就会出现可以直接用的连接地址。" />
-        )}
+        {!tunnelAvailable ? <Banner tone="neutral" description="隧道只对 Kura 装过、或能认出引擎的数据库开放。先装一个，或从列表里挑一个。" /> : null}
+
+        <SettingsExpander
+          icon={<Cable {...big} />}
+          title="本机隧道"
+          description={
+            tunnel?.lastError ? (
+              <span className="kura-set-error">上次失败：{tunnel.lastError}</span>
+            ) : (
+              '把这个数据库的端口开在本机 127.0.0.1 上；不会发布到 NAS 的局域网，只有这台电脑能连'
+            )
+          }
+          control={<SwitchField label="开一条本机隧道" checked={tunnel?.enabled ?? false} onCheckedChange={(enabled) => void setEnabled(enabled)} />}
+          defaultOpen
+        >
+          {tunnel?.enabled && !tunnel.running ? (
+            <SettingsRow>
+              <p className="kura-set-error">本机 {tunnel.port} 端口绑不上（可能被别的程序占了），换一个端口再试。</p>
+            </SettingsRow>
+          ) : null}
+          <SettingsRow title="本机端口" className="kura-db-portrow">
+            <TextField
+              label="本机端口"
+              data-size="short"
+              value={String(tunnel?.port ?? '')}
+              inputMode="numeric"
+              onChange={(e) => {
+                const next = Number(e.target.value)
+                if (!Number.isInteger(next) || next < 1 || next > 65535) return
+                void window
+                  .kura!.databases.tunnelSetPort(db.name, next)
+                  .then(onRefresh)
+                  .catch((caught: Error) => toast.notify({ title: '改端口失败', description: caught.message, tone: 'error', duration: 0 }))
+              }}
+            />
+            <Button
+              size="sm"
+              variant="ghost"
+              icon={<RefreshCw {...icon} />}
+              onClick={() => {
+                void window.kura!.databases
+                  .tunnelPickPort()
+                  .then((free) => window.kura!.databases.tunnelSetPort(db.name, free))
+                  .then(onRefresh)
+                  .catch((caught: Error) => toast.notify({ title: '挑端口失败', description: caught.message, tone: 'error', duration: 0 }))
+              }}
+            >
+              自动挑一个空闲端口
+            </Button>
+          </SettingsRow>
+          {port ? (
+            <>
+              <CopyRow label="连接地址" value={`${host}:${port}`} onCopy={() => void copy(`${host}:${port}`, '地址')} />
+              <CopyRow label="连接串" value={shownUri} onCopy={() => void copy(uri, '连接串')} />
+              {cli ? <CopyRow label="命令行" value={cli} onCopy={() => void copy(cli, '命令')} /> : null}
+              <SettingsRow title="口令" description="存在 NAS 上项目的 .env 里，Kura 不另存一份">
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    if (password) {
+                      setPassword('')
+                      return
+                    }
+                    void window.kura!.databases
+                      .info(db.name, true)
+                      .then((info) => {
+                        setPassword(info.password ?? '')
+                        if (!info.password) toast.notify({ title: '读不到口令', description: '这个数据库不是 Kura 装的，或项目 .env 里没有口令', tone: 'warning' })
+                      })
+                      .catch((caught: Error) => toast.notify({ title: '读口令失败', description: caught.message, tone: 'error', duration: 0 }))
+                  }}
+                >
+                  {password ? '隐藏口令' : '显示口令'}
+                </Button>
+              </SettingsRow>
+            </>
+          ) : (
+            <SettingsRow>
+              <p className="kura-form__note">打开隧道后，这里会出现可以直接用的连接地址和连接串。</p>
+            </SettingsRow>
+          )}
+        </SettingsExpander>
 
         {db.managed && db.port ? (
-          <p className="kura-form__note">
+          <p className="kura-set-meta">
             容器内部监听 <code>{db.port}</code>
             {db.user ? ` · 用户名 ${db.user}` : ''}
             {db.database ? ` · 默认库 ${db.database}` : ''}
             {db.dir ? ` · 项目目录 ${db.dir}` : ''}
           </p>
         ) : null}
-      </div>
-    </Section>
+      </SettingsGroup>
+    </div>
   )
 }
 
@@ -791,7 +806,7 @@ function InstallTab({ templates, onDone, installAvailable }: { templates: Databa
       const result = await window.kura!.databases.install(engine, trimmed, effectiveImage || undefined)
       setLog(result.output)
       if (result.ok) {
-        toast.notify({ title: '装好了', description: `${trimmed}（${result.image}）已启动，去「连接信息」开隧道拿地址`, tone: 'success' })
+        toast.notify({ title: '装好了', description: `${trimmed}${result.image ? `（${result.image}）` : ''}已启动，去「连接信息」开隧道拿地址`, tone: 'success' })
         setName('')
         await onDone()
       } else {

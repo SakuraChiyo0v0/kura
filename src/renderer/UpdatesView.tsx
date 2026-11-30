@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
+import { Info, RefreshCw } from 'lucide-react'
 import { Button, FocusDialog, SwitchField, useToast } from '@sakura-ui/react'
-import { SettingsSection, UpdateBanner } from '@sakura-ui/electron-react'
+import { UpdateBanner } from '@sakura-ui/electron-react'
+import { SettingsCard, SettingsExpander, SettingsGroup, SettingsRow } from './settings-ui.js'
 import type { AppInfo } from '../shared/ipc.js'
 import { useKuraUpdater } from './use-updater.js'
 import {
@@ -100,55 +102,57 @@ export function UpdatesSection({
   const [historyOpen, setHistoryOpen] = useState(false)
   const current = info ? changelog.find((entry) => entry.version === info.version) : undefined
 
+  const big = { size: 20, strokeWidth: 1.7, 'aria-hidden': true } as const
   return (
-    <SettingsSection title="关于与更新">
-      <div className="kura-settings-connection" data-testid="updates-section">
-        <p className="kura-form__note">
-          当前版本 <strong data-testid="app-version">{info?.version ?? '…'}</strong>
-          {info && !info.updatesEnabled && '（开发构建，不检查更新）'}
-        </p>
-        {info?.updatesEnabled && (
+    <SettingsGroup title="关于与更新" data-testid="updates-section">
+      {info?.updatesEnabled && (
+        <>
+          <UpdateBanner status={status} onCheck={check} onDownload={download} onInstall={install} />
+          {status.state === 'available' && status.releaseNotes && (
+            <ul className="kura-changelog__notes">
+              {parseReleaseNotes(status.releaseNotes).map((item, index) => (
+                <li key={index}>
+                  <InlineMarkdown text={item} />
+                </li>
+              ))}
+            </ul>
+          )}
+          <SettingsCard icon={<RefreshCw {...big} />} title="自动检查更新" description="启动一分钟后检查，之后每 6 小时一次；新版本在后台下载，退出时自动安装">
+            <SwitchField label="自动检查更新" checked={autoCheck} onCheckedChange={onAutoCheckChange} />
+          </SettingsCard>
+        </>
+      )}
+      <SettingsExpander
+        icon={<Info {...big} />}
+        title="Kura 蔵"
+        description={
           <>
-            <UpdateBanner status={status} onCheck={check} onDownload={download} onInstall={install} />
-            {status.state === 'available' && status.releaseNotes && (
-              <ul className="kura-changelog__notes">
-                {parseReleaseNotes(status.releaseNotes).map((item, index) => (
-                  <li key={index}>
-                    <InlineMarkdown text={item} />
-                  </li>
-                ))}
-              </ul>
-            )}
+            版本 <strong data-testid="app-version">{info?.version ?? '…'}</strong>
+            {info && !info.updatesEnabled && '（开发构建，不检查更新）'}
           </>
-        )}
-        {current && (
-          <div>
-            <p className="kura-form__note">本版本更新内容</p>
-            <ChangelogList entries={[current]} />
-          </div>
-        )}
-        <div className="kura-form__actions">
+        }
+        control={
           <FocusDialog
             triggerLabel="历次更新内容"
             title="更新日志"
             description="每个版本改了什么"
             open={historyOpen}
             onOpenChange={setHistoryOpen}
-            triggerClassName="sk-control-button sk-control-button--secondary sk-control-button--md"
+            triggerClassName="sk-control-button sk-control-button--secondary sk-control-button--sm"
           >
             <ChangelogList entries={changelog} />
           </FocusDialog>
-        </div>
-      </div>
-      {info?.updatesEnabled && (
-        <SwitchField
-          label="自动检查更新"
-          description="启动一分钟后检查，之后每 6 小时一次；有新版本在后台下载，退出时自动安装"
-          checked={autoCheck}
-          onCheckedChange={onAutoCheckChange}
-        />
-      )}
-    </SettingsSection>
+        }
+        defaultOpen
+        data-flat
+      >
+        {current && (
+          <SettingsRow wide title="本版本更新内容">
+            <ChangelogList entries={[current]} />
+          </SettingsRow>
+        )}
+      </SettingsExpander>
+    </SettingsGroup>
   )
 }
 

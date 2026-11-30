@@ -35,6 +35,8 @@ function Sparkline({ trend }: { trend: TrendPoint[] }) {
   const h = 28
   const width = trend.length * (w + gap) - gap
   const total = trend.reduce((sum, p) => sum + p.requests, 0)
+  // 30 分钟里一次请求都没有：整条都是 1px 的空柱，看着像一条虚线分隔符，不如不画
+  if (total === 0) return null
   return (
     <svg className="kura-spark" viewBox={`0 0 ${width} ${h}`} width={width} height={h} role="img" aria-label={`最近 30 分钟共 ${total} 次请求`}>
       {trend.map((p, i) => {

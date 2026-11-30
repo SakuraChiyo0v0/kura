@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { CheckCircle2, CircleAlert, Download, ExternalLink, FolderOpen, FolderTree, HardDrive, HardDriveDownload, Network, RefreshCw } from 'lucide-react'
+import { CheckCircle2, CircleAlert, Database, Download, ExternalLink, FolderOpen, FolderTree, HardDrive, HardDriveDownload, ListChecks, Lock, Network, Power, RefreshCw, Stethoscope, Tag } from 'lucide-react'
+import { SettingsCard, SettingsExpander, SettingsGroup, SettingsRow } from './settings-ui.js'
 import { Button, ConfirmDialog, EmptyState, FluidSegmented, ProgressBar, SelectField, StatusBadge, SwitchField, TextField, useToast } from '@sakura-ui/react'
 import { folderLeaf, folderTarget } from '../shared/mount.js'
 import type { CacheDoctorSettingsView, CacheDoctorStateView, ModulesStatusView, MountSettingsView } from '../shared/ipc.js'
@@ -185,125 +186,191 @@ export function ModulesView() {
     if (picked) saveSettings({ ...settings, folder: picked })
   }
 
+  const mountIcon = { ...icon, size: 20 }
+
   return (
-    <div className="kura-modules">
-      <article className="kura-module" data-testid="module-rclone">
-        <header className="kura-module__head">
-          <HardDrive size={22} strokeWidth={1.6} aria-hidden />
-          <div>
-            <h2>挂载到本机</h2>
-            <p className="kura-form__note">
-              用 rclone 把 NAS 挂成本机的一块盘或一个目录，任何程序都能按路径读写。挂载走的是「本机 WebDAV」，暴露范围、只读设置一并生效。
-            </p>
-          </div>
-          <StatusBadge tone={mountTone} dot>
+    <div className="kura-modules kura-settings-page">
+      <div className="kura-settings-page__part" data-testid="module-rclone">
+      <SettingsGroup
+        title="挂载到本机"
+        actions={
+          <StatusBadge tone={mountTone} dot size="sm">
             {mountLabel}
           </StatusBadge>
-        </header>
+        }
+      >
+        {/* 主操作放第一张卡：挂上 / 卸下是这一页最常做的事 */}
+        <SettingsCard
+          icon={<HardDrive {...mountIcon} />}
+          title={mounted ? `已挂载到 ${mount.target}` : '把 NAS 挂成本机的盘或文件夹'}
+          description="用 rclone 经「本机 WebDAV」挂载，任何程序都能按路径读写；暴露范围、只读设置一并生效"
+        >
+          <div className="kura-form__actions">
+            {mounted ? (
+              <>
+                <Button variant="secondary" icon={<FolderOpen {...icon} />} disabled={mount.state !== 'mounted'} onClick={() => void run('打开', () => window.kura!.modules.openDrive())}>
+                  打开
+                </Button>
+                <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void run('卸载磁盘', () => window.kura!.modules.unmount())}>
+                  {busy === '卸载磁盘' ? '卸载中…' : '卸载磁盘'}
+                </Button>
+              </>
+            ) : (
+              <Button icon={<HardDriveDownload {...icon} />} disabled={!ready || Boolean(busy)} onClick={() => void run('挂载', () => window.kura!.modules.mount())}>
+                {busy === '挂载' ? '挂载中…' : plannedTarget ? `挂载到 ${plannedTarget}` : '挂载'}
+              </Button>
+            )}
+          </div>
+        </SettingsCard>
+        {mount.error && (
+          <SettingsCard icon={<CircleAlert {...mountIcon} />} title={mount.state === 'error' ? '挂载失败' : '卸载完成，但有残留'} description={<span className="kura-set-error">{mount.error}</span>} />
+        )}
 
-        <ul className="kura-reqs">
-          <Requirement
-            ok={rclone.state === 'ready'}
-            title={rclone.state === 'ready' ? `rclone ${rclone.version || ''}` : 'rclone'}
-            detail={
-              rclone.state === 'ready'
-                ? rclone.source === 'system'
-                  ? `使用系统里已有的：${rclone.path}`
-                  : `Kura 安装的副本：${rclone.path}`
-                : rclone.state === 'installing'
-                  ? `正在下载 ${status.pinnedVersion}（约 25 MB），下载完会校验 SHA256`
-                  : rclone.state === 'error'
-                    ? rclone.error
-                    : `未安装。Kura 会从 rclone 官方下载固定版本 ${status.pinnedVersion}，校验后放进 Kura 的数据目录，不改系统`
-            }
-            action={
-              rclone.state === 'ready' ? (
-                rclone.source === 'kura' && (
-                  <ConfirmDialog
-                    triggerLabel="卸载"
-                    title="卸载 rclone？"
-                    description="会先卸掉已挂载的盘，再删除 Kura 下载的 rclone。之后需要时可以再装。"
-                    confirmLabel="卸载"
-                    tone="danger"
-                    onConfirm={() => run('卸载', () => window.kura!.modules.uninstallRclone())}
-                  />
+        {/* 依赖：全部就绪时默认收起，缺东西时展开 */}
+        <SettingsExpander
+          icon={<ListChecks {...mountIcon} />}
+          title="运行条件"
+          description={ready || folderMissing ? 'rclone、WinFsp、本机 WebDAV 都已就绪' : '还缺东西，装好才能挂载'}
+          defaultOpen={!(rclone.state === 'ready' && status.winfsp.installed && status.davRunning)}
+          control={
+            <Button size="sm" variant="ghost" icon={<RefreshCw {...icon} />} onClick={() => void refresh()}>
+              重新检测
+            </Button>
+          }
+        >
+          <ul className="kura-reqs">
+            <Requirement
+              ok={rclone.state === 'ready'}
+              title={rclone.state === 'ready' ? `rclone ${rclone.version || ''}` : 'rclone'}
+              detail={
+                rclone.state === 'ready'
+                  ? rclone.source === 'system'
+                    ? `使用系统里已有的：${rclone.path}`
+                    : `Kura 安装的副本：${rclone.path}`
+                  : rclone.state === 'installing'
+                    ? `正在下载 ${status.pinnedVersion}（约 25 MB），下载完会校验 SHA256`
+                    : rclone.state === 'error'
+                      ? rclone.error
+                      : `未安装。会从官方下载固定版本 ${status.pinnedVersion}，校验后放进 Kura 的数据目录，不改系统`
+              }
+              action={
+                rclone.state === 'ready' ? (
+                  rclone.source === 'kura' && (
+                    <ConfirmDialog
+                      triggerLabel="卸载"
+                      title="卸载 rclone？"
+                      description="会先卸掉已挂载的盘，再删除 Kura 下载的 rclone。之后需要时可以再装。"
+                      confirmLabel="卸载"
+                      tone="danger"
+                      onConfirm={() => run('卸载', () => window.kura!.modules.uninstallRclone())}
+                    />
+                  )
+                ) : (
+                  <Button size="sm" icon={<Download {...icon} />} disabled={rclone.state === 'installing' || Boolean(busy)} onClick={() => void run('安装 rclone', () => window.kura!.modules.installRclone())}>
+                    {rclone.state === 'installing' ? '安装中…' : rclone.state === 'error' ? '重试安装' : '安装'}
+                  </Button>
                 )
-              ) : (
-                <Button icon={<Download {...icon} />} disabled={rclone.state === 'installing' || Boolean(busy)} onClick={() => void run('安装 rclone', () => window.kura!.modules.installRclone())}>
-                  {rclone.state === 'installing' ? '安装中…' : rclone.state === 'error' ? '重试安装' : '安装'}
-                </Button>
-              )
-            }
-          />
-          {rclone.state === 'installing' && <ProgressBar label="下载 rclone" value={Math.round(rclone.progress * 100)} max={100} showValue />}
-          <Requirement
-            ok={status.winfsp.installed}
-            title="WinFsp"
-            detail={
-              status.winfsp.installed
-                ? `已安装：${status.winfsp.path}`
-                : 'Windows 挂载文件系统需要的驱动。要管理员权限，Kura 不替你装：从官网下载安装包装一次即可，装完点「重新检测」'
-            }
-            action={
-              !status.winfsp.installed && (
-                <Button variant="secondary" icon={<ExternalLink {...icon} />} onClick={() => void window.kura?.openExternal(status.winfspDownloadPage)}>
-                  官网下载
-                </Button>
-              )
-            }
-          />
-          <Requirement
-            ok={status.davRunning}
-            title="本机 WebDAV"
-            detail={status.davRunning ? '正在运行，挂载会经它访问 NAS' : '没有运行：到「文件 → 本机 WebDAV」打开它'}
-          />
-        </ul>
+              }
+            />
+            {rclone.state === 'installing' && (
+              <li className="kura-req__progress">
+                <ProgressBar label="下载 rclone" value={Math.round(rclone.progress * 100)} max={100} showValue />
+              </li>
+            )}
+            <Requirement
+              ok={status.winfsp.installed}
+              title="WinFsp"
+              detail={status.winfsp.installed ? `已安装：${status.winfsp.path}` : '挂载文件系统需要的驱动，要管理员权限，Kura 不替你装。装完点「重新检测」'}
+              action={
+                !status.winfsp.installed && (
+                  <Button size="sm" variant="secondary" icon={<ExternalLink {...icon} />} onClick={() => void window.kura?.openExternal(status.winfspDownloadPage)}>
+                    官网下载
+                  </Button>
+                )
+              }
+            />
+            <Requirement ok={status.davRunning} title="本机 WebDAV" detail={status.davRunning ? '正在运行，挂载会经它访问 NAS' : '没有运行：到「文件 › 本机 WebDAV」打开它'} />
+          </ul>
+        </SettingsExpander>
+      </SettingsGroup>
 
-        <div className="kura-module__settings">
-          {/* fieldset 只借它的 disabled 语义：FluidSegmented 没有 disabled 属性，靠这个把里面的
-              radio 一并禁掉。挂载中改形态会让界面换成另一种字段、真实挂的盘却不动，要换先卸载。 */}
+      <SettingsGroup title="挂载方式">
+        {/* fieldset 只借它的 disabled 语义：FluidSegmented 没有 disabled 属性，靠这个把里面的
+            radio 一并禁掉。挂载中改形态会让界面换成另一种字段、真实挂的盘却不动，要换先卸载。 */}
+        <SettingsCard
+          wide
+          icon={<Network {...mountIcon} />}
+          title="挂载形态"
+          description={mounted ? '挂载中不能改，先卸载' : mountModes.find((m) => m.value === settings.mode)?.description}
+        >
           <fieldset className="kura-module__mode" disabled={mounted}>
             <FluidSegmented label="挂载形态" options={mountModes} value={settings.mode} onValueChange={(v) => saveSettings({ ...settings, mode: v as MountSettingsView['mode'] })} />
-            <p className="kura-form__note">{mountModes.find((m) => m.value === settings.mode)?.description}</p>
           </fieldset>
-
-          <div className="kura-module__fields">
-            {settings.mode === 'folder' ? (
-              <div className="kura-module__folder">
-                <TextField
-                  label="父目录"
-                  value={settings.folder}
-                  disabled={mounted}
-                  placeholder="D:\\"
-                  onChange={(e) => setSettings({ ...settings, folder: e.target.value })}
-                  onBlur={() => saveSettings(settings)}
-                />
-                <Button variant="secondary" icon={<FolderOpen {...icon} />} disabled={mounted} onClick={() => void pickFolder()}>
-                  选择…
-                </Button>
-                <p className="kura-form__note" data-testid="folder-note">
-                  {mountPoint ? `会挂到 ${mountPoint}（这个目录由 rclone 创建，不能已存在）` : `选一个文件夹，Kura 会在它下面建 ${folderLeaf} 子目录作为挂载点`}
-                </p>
-                {folderMissing && (
-                  <p className="kura-form__hint" data-testid="folder-missing">
-                    <CircleAlert {...icon} />
-                    还没选文件夹，选好才能挂载
-                  </p>
-                )}
-              </div>
-            ) : (
-              <>
-                <SelectField label="盘符" value={settings.drive} options={drives} disabled={mounted} onValueChange={(v) => saveSettings({ ...settings, drive: v })} />
-                <TextField
-                  label="卷名"
-                  value={settings.volumeName}
-                  disabled={mounted}
-                  maxLength={32}
-                  onChange={(e) => setSettings({ ...settings, volumeName: e.target.value })}
-                  onBlur={() => saveSettings(settings)}
-                />
-              </>
+        </SettingsCard>
+        {settings.mode === 'folder' ? (
+          <SettingsCard
+            wide
+            icon={<FolderTree {...mountIcon} />}
+            title="父目录"
+            description={
+              <span data-testid="folder-note">
+                {mountPoint ? `会挂到 ${mountPoint}（这个目录由 rclone 创建，不能已存在）` : `Kura 会在它下面建 ${folderLeaf} 子目录作为挂载点`}
+              </span>
+            }
+          >
+            <div className="kura-set-add">
+              <TextField
+                label="父目录"
+                value={settings.folder}
+                disabled={mounted}
+                placeholder="D:\\"
+                onChange={(e) => setSettings({ ...settings, folder: e.target.value })}
+                onBlur={() => saveSettings(settings)}
+              />
+              <Button size="sm" variant="secondary" icon={<FolderOpen {...icon} />} disabled={mounted} onClick={() => void pickFolder()}>
+                选择…
+              </Button>
+            </div>
+            {folderMissing && (
+              <p className="kura-form__hint" data-testid="folder-missing">
+                <CircleAlert {...icon} />
+                还没选文件夹，选好才能挂载
+              </p>
             )}
+          </SettingsCard>
+        ) : (
+          <>
+            <SettingsCard icon={<HardDrive {...mountIcon} />} title="盘符">
+              <SelectField label="盘符" value={settings.drive} options={drives} disabled={mounted} onValueChange={(v) => saveSettings({ ...settings, drive: v })} />
+            </SettingsCard>
+            <SettingsCard icon={<Tag {...mountIcon} />} title="卷名" description="资源管理器里显示的名字">
+              <TextField
+                label="卷名"
+                value={settings.volumeName}
+                disabled={mounted}
+                maxLength={32}
+                onChange={(e) => setSettings({ ...settings, volumeName: e.target.value })}
+                onBlur={() => saveSettings(settings)}
+              />
+            </SettingsCard>
+          </>
+        )}
+        <SettingsCard icon={<Lock {...mountIcon} />} title="只读挂载" description="盘上的文件只能看、不能改">
+          <SwitchField label="只读挂载" checked={settings.readOnly} disabled={mounted} onCheckedChange={(v) => saveSettings({ ...settings, readOnly: v })} />
+        </SettingsCard>
+        <SettingsCard icon={<Power {...mountIcon} />} title="Kura 启动时自动挂载">
+          <SwitchField label="Kura 启动时自动挂载" checked={settings.autoMount} onCheckedChange={(v) => saveSettings({ ...settings, autoMount: v })} />
+        </SettingsCard>
+      </SettingsGroup>
+
+      </div>
+
+      <SettingsGroup title="缓存">
+        <SettingsExpander
+          icon={<Database {...mountIcon} />}
+          title="缓存模式"
+          description={cacheModes.find((m) => m.value === settings.cacheMode)?.description}
+          control={
             <SelectField
               label="缓存"
               value={settings.cacheMode}
@@ -311,14 +378,20 @@ export function ModulesView() {
               disabled={mounted}
               onValueChange={(v) => saveSettings({ ...settings, cacheMode: v as MountSettingsView['cacheMode'] })}
             />
-            {/* 缓存上限只有开着缓存时才有意义；0 = 不限 */}
-            {settings.cacheMode !== 'off' ? (
-              <>
+          }
+          defaultOpen
+        >
+          {/* 上限与保留只有开着缓存时才有意义；0 = 不限 */}
+          {settings.cacheMode !== 'off' && (
+            <>
+              <SettingsRow title="容量上限" description={settings.cacheMaxGb > 0 ? `最多占 ${settings.cacheMaxGb} GB，超了淘汰最久没用的` : '0 = 不限'}>
                 <TextField
                   label="缓存上限（GB）"
+                  data-size="short"
                   value={gbText}
                   disabled={mounted}
                   inputMode="numeric"
+                  suffix="GB"
                   onChange={(e) => setGbText(e.target.value)}
                   onBlur={() => {
                     const n = Number(gbText)
@@ -327,11 +400,16 @@ export function ModulesView() {
                     saveSettings({ ...settings, cacheMaxGb: gb })
                   }}
                 />
+              </SettingsRow>
+              {/* 一句人话的换算：光写「小时」没人能立刻反应出 720 是多久 */}
+              <SettingsRow title="保留时长" description={<>现在是 <strong>{describeCacheAge(settings.cacheMaxAgeHours)}</strong>。常用：168 一周 · 720 一个月 · 0 不限</>}>
                 <TextField
                   label="缓存保留"
+                  data-size="short"
                   value={ageText}
                   disabled={mounted}
                   inputMode="numeric"
+                  suffix="小时"
                   onChange={(e) => setAgeText(e.target.value)}
                   onBlur={() => {
                     // 失焦时才归一：输入过程中不要拒绝（否则打到超限的那一位就"打不进去"）
@@ -341,56 +419,19 @@ export function ModulesView() {
                     saveSettings({ ...settings, cacheMaxAgeHours: hours })
                   }}
                 />
-              </>
-            ) : null}
-          </div>
-
-          {/* 一句人话的换算：光写「小时」没人能立刻反应出 720 是多久 */}
-          {settings.cacheMode !== 'off' ? (
-            <p className="kura-form__note">
-              现在是：<strong>{describeCacheAge(settings.cacheMaxAgeHours)}</strong>
-              {settings.cacheMaxGb > 0 ? `，最多占 ${settings.cacheMaxGb} GB` : '，不占容量上限'}。
-              两个都填 <code>0</code> 表示不限制。缓存保留的常用值：<code>168</code> 一周 · <code>720</code> 一个月 · <code>8760</code> 一年。
-            </p>
-          ) : null}
-
-          <div className="kura-module__switches">
-            <SwitchField label="只读挂载" checked={settings.readOnly} disabled={mounted} onCheckedChange={(v) => saveSettings({ ...settings, readOnly: v })} />
-            <SwitchField label="Kura 启动时自动挂载" checked={settings.autoMount} onCheckedChange={(v) => saveSettings({ ...settings, autoMount: v })} />
-          </div>
-        </div>
-
-        {mount.error && <p className="kura-card__error">{mount.error}</p>}
-
-        <div className="kura-form__actions">
-          {mounted ? (
-            <>
-              <Button variant="secondary" icon={<FolderOpen {...icon} />} disabled={mount.state !== 'mounted'} onClick={() => void run('打开', () => window.kura!.modules.openDrive())}>
-                在资源管理器中打开
-              </Button>
-              <Button variant="secondary" disabled={Boolean(busy)} onClick={() => void run('卸载磁盘', () => window.kura!.modules.unmount())}>
-                {busy === '卸载磁盘' ? '卸载中…' : '卸载磁盘'}
-              </Button>
+              </SettingsRow>
             </>
-          ) : (
-            <Button icon={<HardDriveDownload {...icon} />} disabled={!ready || Boolean(busy)} onClick={() => void run('挂载', () => window.kura!.modules.mount())}>
-              {busy === '挂载' ? '挂载中…' : plannedTarget ? `挂载到 ${plannedTarget}` : '挂载'}
-            </Button>
           )}
-          <Button variant="ghost" icon={<RefreshCw {...icon} />} onClick={() => void refresh()}>
-            重新检测
-          </Button>
-        </div>
+        </SettingsExpander>
+        <CacheDoctorCard enabled={settings.cacheMode !== 'off'} />
+      </SettingsGroup>
 
-        {mount.log.length > 0 && (
-          <details className="kura-module__log">
-            <summary>rclone 输出（最近 {mount.log.length} 行）</summary>
-            <pre>{mount.log.join('\n')}</pre>
-          </details>
-        )}
-      </article>
-
-      <CacheDoctorCard enabled={settings.cacheMode !== 'off'} />
+      {mount.log.length > 0 && (
+        <details className="kura-module__log">
+          <summary>rclone 输出（最近 {mount.log.length} 行）</summary>
+          <pre>{mount.log.join('\n')}</pre>
+        </details>
+      )}
     </div>
   )
 }
@@ -472,118 +513,114 @@ function CacheDoctorCard({ enabled }: { enabled: boolean }) {
   const progress = state?.progress
   const running = state?.busy === 'scan' || state?.busy === 'repair' || busy
 
+
+  const cardIcon = { ...icon, size: 20 }
   return (
-    <article className="kura-card" data-testid="cache-doctor">
-      <header className="kura-card__head">
-        <div>
-          <h2>缓存体检</h2>
-          <p>
-            rclone 只按<strong>文件大小</strong>判断缓存有没有过期。给 NAS 上的文件原地改标签、换封面这类
-            <strong>不改变大小</strong>的修改，它发现不了 —— 磁盘上看着还是旧内容，刷新也没用。这里按内容重新核对。
-          </p>
-        </div>
-        <StatusBadge tone={!enabled ? 'neutral' : problems > 0 ? 'warning' : scanned ? 'success' : 'neutral'}>
+    <SettingsExpander
+      data-testid="cache-doctor"
+      icon={<Stethoscope {...cardIcon} />}
+      title="缓存体检"
+      description={
+        <>
+          rclone 只按<strong>文件大小</strong>判断缓存是否过期，原地改标签、换封面这类不改大小的修改它发现不了。这里按内容重新核对。
+        </>
+      }
+      control={
+        <StatusBadge tone={!enabled ? 'neutral' : problems > 0 ? 'warning' : scanned ? 'success' : 'neutral'} size="sm">
           {!enabled ? '缓存已关' : problems > 0 ? `${problems} 处待处理` : scanned ? '一切正常' : '没扫过'}
         </StatusBadge>
-      </header>
-
+      }
+      defaultOpen={enabled}
+    >
       {enabled ? (
         <>
-          {scanned && last ? (
-            <div className="kura-cache-doctor__summary" data-testid="cache-doctor-summary">
-              <div>
-                <strong>{last.total}</strong>
-                <span>个缓存条目</span>
-              </div>
-              <div>
-                <strong>{last.intact}</strong>
-                <span>内容一致</span>
-              </div>
-              <div data-warn={last.stale.length > 0 || undefined}>
-                <strong>{last.stale.length}</strong>
-                <span>已过期</span>
-              </div>
-              <div data-warn={last.orphans.length > 0 || undefined}>
-                <strong>{last.orphans.length}</strong>
-                <span>孤儿（NAS 上已没有）</span>
-              </div>
+          <SettingsRow wide>
+            <div className="kura-cache-doctor__body">
+              {scanned && last ? (
+                <div className="kura-cache-doctor__summary" data-testid="cache-doctor-summary">
+                  <div>
+                    <strong>{last.total}</strong>
+                    <span>个缓存条目</span>
+                  </div>
+                  <div>
+                    <strong>{last.intact}</strong>
+                    <span>内容一致</span>
+                  </div>
+                  <div data-warn={last.stale.length > 0 || undefined}>
+                    <strong>{last.stale.length}</strong>
+                    <span>已过期</span>
+                  </div>
+                  <div data-warn={last.orphans.length > 0 || undefined}>
+                    <strong>{last.orphans.length}</strong>
+                    <span>孤儿（NAS 上已没有）</span>
+                  </div>
+                </div>
+              ) : (
+                <p className="kura-form__note">还没扫过。点「开始体检」核对本机缓存和 NAS 上的内容是否一致。</p>
+              )}
+
+              {running && progress && progress.total > 0 ? (
+                <ProgressBar label={progress.phase === 'repair' ? '修复中' : '扫描中'} value={progress.done} max={progress.total} showValue />
+              ) : null}
+
+              {scanned && last && problems > 0 ? (
+                <p className="kura-form__note">
+                  修复需要下载 {formatBytes(last.bytes.needDownload)}
+                  {last.bytes.fullRedownload > last.bytes.needDownload ? `（全部重下要 ${formatBytes(last.bytes.fullRedownload)}）` : ''}
+                  。只改了标签的只补文件头，音频真变了的才整份重下。
+                </p>
+              ) : null}
+
+              {/* 点「修复」→ 二次确认 → 才真的动文件 */}
+              {confirmRepair ? (
+                <div className="kura-cache-doctor__confirm" role="alertdialog" aria-label="确认修复缓存">
+                  <p>会改动本机缓存文件：只改了标签的只补文件头（几十 KB），音频真变了的整份重下，NAS 上已不存在的孤儿缓存会被删掉。</p>
+                  <div className="kura-form__actions">
+                    <Button variant="primary" onClick={() => void repair()}>
+                      确认修复
+                    </Button>
+                    <Button variant="ghost" onClick={() => setConfirmRepair(false)}>
+                      取消
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <div className="kura-form__actions">
+                  <Button variant="secondary" size="sm" icon={<RefreshCw {...icon} />} disabled={running} onClick={() => void scan()}>
+                    {state?.busy === 'scan' || busy ? '体检中…' : '开始体检'}
+                  </Button>
+                  <Button size="sm" variant={problems > 0 ? 'primary' : 'secondary'} disabled={running || problems === 0} onClick={() => setConfirmRepair(true)}>
+                    修复 {problems > 0 ? `${problems} 处` : ''}
+                  </Button>
+                </div>
+              )}
             </div>
-          ) : (
-            <p className="kura-form__note">还没扫过。点「开始体检」核对本机缓存和 NAS 上的内容是否一致。</p>
-          )}
-
-          {running && progress && progress.total > 0 ? (
-            <div className="kura-cache-doctor__progress">
-              <ProgressBar
-                label={progress.phase === 'repair' ? '修复中' : '扫描中'}
-                value={progress.done}
-                max={progress.total}
-                showValue
-              />
-            </div>
-          ) : null}
-
-          {scanned && last && problems > 0 ? (
-            <p className="kura-form__note">
-              修复需要下载 {formatBytes(last.bytes.needDownload)}
-              {last.bytes.fullRedownload > last.bytes.needDownload ? `（全部重下要 ${formatBytes(last.bytes.fullRedownload)}）` : ''}
-              。只改了标签的只补文件头，音频真变了的才整份重下。
-            </p>
-          ) : null}
-
-          <div className="kura-form__actions">
-            <Button variant="secondary" icon={<RefreshCw {...icon} />} disabled={running} onClick={() => void scan()}>
-              {state?.busy === 'scan' || busy ? '体检中…' : '开始体检'}
-            </Button>
-            <Button
-              variant={problems > 0 ? 'primary' : 'secondary'}
-              disabled={running || problems === 0}
-              onClick={() => setConfirmRepair(true)}
-            >
-              修复 {problems > 0 ? `${problems} 处` : ''}
-            </Button>
-          </div>
-          {/* ConfirmDialog 自带触发器；这里按钮已经在上面了，所以用它的受控形态不方便，
-              改成自己弹一个确认（点「修复」→ 二次确认 → 才真的动文件） */}
-          {confirmRepair ? (
-            <div className="kura-cache-doctor__confirm" role="alertdialog" aria-label="确认修复缓存">
-              <p>
-                会改动本机缓存文件：只改了标签的只补文件头（几十 KB），音频真变了的整份重下，
-                NAS 上已不存在的孤儿缓存会被删掉。
-              </p>
-              <div className="kura-form__actions">
-                <Button variant="primary" onClick={() => void repair()}>
-                  确认修复
-                </Button>
-                <Button variant="ghost" onClick={() => setConfirmRepair(false)}>
-                  取消
-                </Button>
-              </div>
-            </div>
-          ) : null}
-
-          <div className="kura-module__switches">
+          </SettingsRow>
+          <SettingsRow title="挂载成功后自动体检" description="挂上 5 分钟后才跑，免得跟你打开文件抢带宽">
             <SwitchField
               label="挂载成功后自动体检"
               checked={settingsDraft?.scanOnMount ?? false}
               onCheckedChange={(v) => settingsDraft && saveSettings({ ...settingsDraft, scanOnMount: v })}
             />
+          </SettingsRow>
+          <SettingsRow title="定时体检" description="0 = 关">
             <TextField
               label="定时体检（小时，0 = 关）"
+              data-size="short"
+              suffix="小时"
               value={String(settingsDraft?.intervalHours ?? 0)}
               inputMode="numeric"
               onChange={(e) => settingsDraft && setSettingsDraft({ ...settingsDraft, intervalHours: Number(e.target.value) || 0 })}
               onBlur={() => settingsDraft && saveSettings(settingsDraft)}
             />
-          </div>
-          <p className="kura-form__note">
-            自动体检要在挂载成功 5 分钟后才跑 —— 刚挂上就扫会跟你打开文件抢带宽。
-          </p>
+          </SettingsRow>
         </>
       ) : (
-        <p className="kura-form__note">缓存关着的时候没有可体检的内容。</p>
+        <SettingsRow>
+          <p className="kura-form__note">缓存关着的时候没有可体检的内容。</p>
+        </SettingsRow>
       )}
-    </article>
+    </SettingsExpander>
   )
 }
 

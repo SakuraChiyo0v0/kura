@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
+  CircleAlert,
+  Copy,
+  FolderCheck,
+  FolderX,
+  Lock,
+  Plug,
+  ScanSearch,
+  Wifi,
   ChevronRight,
   Download,
   File as FileIcon,
@@ -28,6 +36,7 @@ import {
   TextField,
   useToast,
 } from '@sakura-ui/react'
+import { SettingsCard, SettingsExpander, SettingsFooter, SettingsGroup, SettingsRow } from './settings-ui.js'
 import { humanBytes } from '../core/stats.js'
 import type { DavSettingsView, DavStatusView, FileEntry, LanDavSettingsView, LanDavStatusView, NasDirListing, NasScopeCheck, NasScopeView, Transfer } from '../shared/ipc.js'
 
@@ -449,7 +458,7 @@ function DirPicker({
       description="从 NAS 的目录里挑一个；面向上级目录只用来通往放行的目录。"
       open={open}
       onOpenChange={onOpenChange}
-      triggerClassName="sk-control-button sk-control-button--secondary sk-control-button--sm"
+      triggerClassName="kura-hidden-trigger"
     >
       <div className="kura-picker" data-testid="dir-picker">
         <div className="kura-picker__bar">
@@ -533,7 +542,22 @@ function DirPicker({
 }
 
 /** 一组路径规则的编辑器：每行一条，增删即时反映在草稿里。 */
-function RuleList({ label, description, rules, onChange, testId }: { label: string; description: string; rules: string[]; onChange: (rules: string[]) => void; testId: string }) {
+/** 一组路径规则：放进可展开卡片，一行一条，底部一行「输入路径 + 添加 + 浏览」。 */
+function RuleList({
+  label,
+  description,
+  icon: headerIcon,
+  rules,
+  onChange,
+  testId,
+}: {
+  label: string
+  description: string
+  icon: React.ReactNode
+  rules: string[]
+  onChange: (rules: string[]) => void
+  testId: string
+}) {
   const [draft, setDraft] = useState('')
   const [pickerOpen, setPickerOpen] = useState(false)
   const add = (raw: string) => {
@@ -544,38 +568,68 @@ function RuleList({ label, description, rules, onChange, testId }: { label: stri
     setDraft('')
   }
   return (
-    <div className="kura-rules" data-testid={testId}>
-      <h3>{label}</h3>
-      <p className="kura-form__note">{description}</p>
-      <ul>
+    <SettingsExpander
+      icon={headerIcon}
+      title={label}
+      description={description}
+      control={<span>{rules.length} 项</span>}
+      defaultOpen
+      data-testid={testId}
+    >
+      <ul className="kura-set-list">
         {rules.map((rule) => (
           <li key={rule}>
             <code>{rule}</code>
             <Button size="sm" variant="ghost" icon={<Trash2 {...icon} />} aria-label={`移除 ${rule}`} onClick={() => onChange(rules.filter((r) => r !== rule))} />
           </li>
         ))}
-        {rules.length === 0 && <li className="kura-rules__empty">（没有）</li>}
+        {rules.length === 0 && <li className="kura-set-list__empty">还没有</li>}
       </ul>
-      <form
-        className="kura-rules__add"
-        onSubmit={(event) => {
-          event.preventDefault()
-          add(draft)
-        }}
-      >
-        <TextField label={`添加${label}`} placeholder="/volume1/照片" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
-        <Button type="submit" size="sm" variant="secondary" disabled={!draft.trim()}>
-          添加
-        </Button>
-        {/* 手输保留在这里：排除规则支持 * 通配（如 /volume1/@*），那种规则在目录树里点不出来 */}
-        <Button size="sm" variant="secondary" icon={<Folder {...icon} />} data-testid="picker-open" onClick={() => setPickerOpen(true)}>
-          浏览…
-        </Button>
-      </form>
+      <SettingsRow wide>
+        <form
+          className="kura-set-add kura-rules__add"
+          onSubmit={(event) => {
+            event.preventDefault()
+            add(draft)
+          }}
+        >
+          <TextField label={`添加${label}`} placeholder="输入路径，如 /volume1/照片" value={draft} onChange={(e) => setDraft(e.target.value)} spellCheck={false} />
+          <Button type="submit" size="sm" variant="secondary" disabled={!draft.trim()}>
+            添加
+          </Button>
+          {/* 手输保留：排除规则支持 * 通配（如 /volume1/@*），那种规则在目录树里点不出来 */}
+          <Button size="sm" variant="ghost" icon={<Folder {...icon} />} data-testid="picker-open" onClick={() => setPickerOpen(true)}>
+            浏览…
+          </Button>
+        </form>
+      </SettingsRow>
       <DirPicker open={pickerOpen} onOpenChange={setPickerOpen} title={`选择${label}`} onPick={add} />
-    </div>
+    </SettingsExpander>
   )
 }
+
+function CopyUrl({ url, testId }: { url: string; testId: string }) {
+  const toast = useToast()
+  return (
+    <span className="kura-set-url">
+      <code data-testid={testId}>{url}</code>
+      <Button
+        size="sm"
+        variant="ghost"
+        icon={<Copy {...icon} />}
+        aria-label="复制地址"
+        onClick={() =>
+          void window.kura
+            ?.copyText(url)
+            .then(() => toast.notify({ title: '已复制', description: url, tone: 'success' }))
+            .catch((caught: Error) => toast.notify({ title: '复制失败', description: caught.message, tone: 'error' }))
+        }
+      />
+    </span>
+  )
+}
+
+const portInput = (value: string) => Number(value.replace(/\D/g, '').slice(0, 5)) || 0
 
 function LocalDavPanel() {
   const toast = useToast()
@@ -600,86 +654,74 @@ function LocalDavPanel() {
   }, [refresh])
 
   if (!status || !draft) return null
-  const dirty = JSON.stringify(draft) !== JSON.stringify(status.settings)
-  const set = <K extends keyof DavSettingsView>(key: K, value: DavSettingsView[K]) => setDraft({ ...draft, [key]: value })
 
   const tone = !status.settings.enabled ? 'neutral' : !status.running ? 'danger' : status.upstreamError ? 'warning' : 'success'
   const label = !status.settings.enabled ? '已关闭' : !status.running ? '监听失败' : status.upstreamError ? 'NAS 侧不可用' : '运行中'
 
+  const save = (next: DavSettingsView) => {
+    setDraft(next)
+    setSaving(true)
+    // 保存期间回来的轮询结果是旧状态：作废它们
+    davSeq.current++
+    void window
+      .kura!.dav.save(next)
+      .then((saved) => {
+        davSeq.current++
+        setStatus(saved)
+        setDraft(saved.settings)
+      })
+      .catch((caught: Error) => {
+        toast.notify({ title: '保存失败', description: caught.message, tone: 'error', duration: 0 })
+        setDraft(status.settings)
+      })
+      .finally(() => setSaving(false))
+  }
+  const portDirty = draft.port !== status.settings.port
+
   return (
-    <div className="kura-dav">
-      <Section
+    <div className="kura-dav kura-settings-page">
+      <SettingsGroup
         title="本机 WebDAV"
         actions={
           <StatusBadge tone={tone} dot size="sm">
             {label}
           </StatusBadge>
         }
-        footer={<>请求 {status.requests} · 失败 {status.errors} · ↑ {humanBytes(status.bytesUp)} · ↓ {humanBytes(status.bytesDown)}</>}
       >
-        <p className="kura-form__note">
-          给本机其他程序用：资源管理器「映射网络驱动器」、播放器、同步工具都填这个地址，无需账号密码，只能从本机访问。
-          看到的是「暴露范围」裁剪后的 NAS 目录 —— 范围和文件页、Z: 盘共用同一份，改在下面。
-        </p>
-        <div className="kura-card__addr">
-          <code className="kura-card__local" data-testid="dav-url">
-            {status.url}
-          </code>
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={() =>
-              void window.kura
-                ?.copyText(status.url)
-                .then(() => toast.notify({ title: '已复制', description: status.url, tone: 'success' }))
-                .catch((caught: Error) => toast.notify({ title: '复制失败', description: caught.message, tone: 'error' }))
-            }
-          >
-            复制
-          </Button>
-        </div>
         {!status.available && <Banner tone="warning" description="服务端清单里还没有 webdav 服务：NAS 侧的 nas-webdav 没部署、或清单还没同步到。" />}
-        {status.lastError && <p className="kura-card__error">{status.lastError}</p>}
-        {status.upstreamError && <p className="kura-card__error">{status.upstreamError}</p>}
-        </Section>
-
-      <Section title="本机服务设置">
-        <div className="kura-dav__basics">
-          <SwitchField label="启用" description="关掉后本机端口释放，文件页的浏览不受影响" checked={draft.enabled} onCheckedChange={(v) => set('enabled', v)} />
-          <TextField
-            label="本机端口"
-            inputMode="numeric"
-            value={String(draft.port)}
-            onChange={(e) => set('port', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)}
-          />
-        </div>
-        <p className="kura-form__note">范围与只读都在下面那两节，它们影响的不只是本机 WebDAV，所以没放在这里。</p>
-        <div className="kura-form__actions">
-          <Button
-            disabled={!dirty || saving}
-            onClick={() => {
-              setSaving(true)
-              // 保存期间回来的轮询结果是旧状态：作废它们
-              davSeq.current++
-              void window
-                .kura!.dav.save(draft)
-                .then((next) => {
-                  davSeq.current++
-                  setStatus(next)
-                  setDraft(next.settings)
-                  toast.notify({ title: '已保存', tone: 'success' })
-                })
-                .catch((caught: Error) => toast.notify({ title: '保存失败', description: caught.message, tone: 'error', duration: 0 }))
-                .finally(() => setSaving(false))
-            }}
-          >
-            {saving ? '保存中…' : '保存'}
-          </Button>
-          <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(status.settings)}>
-            撤销改动
-          </Button>
-        </div>
-      </Section>
+        <SettingsCard
+          icon={<HardDrive {...icon} size={20} />}
+          title="启用"
+          description={
+            status.running ? (
+              <CopyUrl url={status.url} testId="dav-url" />
+            ) : (
+              '给本机其他程序用（映射网络驱动器、播放器、同步工具），无需账号密码，只能从本机访问'
+            )
+          }
+        >
+          <SwitchField label="启用本机 WebDAV" checked={draft.enabled} disabled={saving} onCheckedChange={(enabled) => save({ ...draft, enabled })} />
+        </SettingsCard>
+        <SettingsCard icon={<Plug {...icon} size={20} />} title="本机端口" description="只监听 127.0.0.1；改完点保存才会换端口">
+          <TextField label="本机端口" inputMode="numeric" data-size="short" value={String(draft.port)} onChange={(e) => setDraft({ ...draft, port: portInput(e.target.value) })} />
+          {portDirty && (
+            <>
+              <Button size="sm" variant="ghost" onClick={() => setDraft({ ...draft, port: status.settings.port })}>
+                撤销
+              </Button>
+              <Button size="sm" disabled={saving || draft.port <= 0} onClick={() => save(draft)}>
+                {saving ? '保存中…' : '保存'}
+              </Button>
+            </>
+          )}
+        </SettingsCard>
+        {(status.lastError || status.upstreamError) && (
+          <SettingsCard icon={<CircleAlert {...icon} size={20} />} title="出错了" description={<span className="kura-set-error">{status.lastError || status.upstreamError}</span>} />
+        )}
+        <p className="kura-set-meta">
+          请求 {status.requests} · 失败 {status.errors} · ↑ {humanBytes(status.bytesUp)} · ↓ {humanBytes(status.bytesDown)}
+        </p>
+      </SettingsGroup>
 
       <LanDavPanel />
       <NasScopePanel />
@@ -705,87 +747,133 @@ function LanDavPanel() {
   }, [])
 
   if (!status || !draft) {
-    return loadError ? <Section title="局域网 WebDAV"><Banner tone="danger" description={loadError} /></Section> : null
+    return loadError ? (
+      <SettingsGroup title="局域网 WebDAV">
+        <Banner tone="danger" description={loadError} />
+      </SettingsGroup>
+    ) : null
   }
   const set = <K extends keyof LanDavSettingsView>(key: K, value: LanDavSettingsView[K]) => setDraft({ ...draft, [key]: value })
   const dirty = JSON.stringify(draft) !== JSON.stringify(status.settings) || Boolean(password)
   const addresses = [...new Set([...status.addresses, ...(draft.host ? [draft.host] : [])])]
   const usesHttps = draft.protocol === 'https'
+  const passwordOk = password ? [...password].length >= 8 : status.passwordConfigured
   const ready = !draft.enabled || Boolean(draft.username.trim() && draft.host && (!usesHttps || (draft.certPath.trim() && draft.keyPath.trim())) &&
-    (password ? [...password].length >= 8 : status.passwordConfigured) && draft.port > 0 && draft.port <= 65535)
+    passwordOk && draft.port > 0 && draft.port <= 65535)
+  const missing = !draft.enabled
+    ? ''
+    : !draft.host
+      ? '还没选监听地址'
+      : !draft.username.trim()
+        ? '还没填用户名'
+        : !passwordOk
+          ? (password ? '密码至少 8 个字符' : '还没设密码')
+          : usesHttps && !(draft.certPath.trim() && draft.keyPath.trim())
+            ? 'HTTPS 需要证书和私钥'
+            : ''
+
+  const save = () => {
+    setSaving(true)
+    void window.kura!.dav.lanSave(draft, draft.enabled ? password || undefined : undefined)
+      .then((next) => {
+        setStatus(next)
+        setDraft(next.settings)
+        setPassword('')
+        toast.notify({ title: '已保存', tone: 'success' })
+      })
+      .catch((caught: Error) => toast.notify({ title: '保存失败', description: caught.message, tone: 'error', duration: 0 }))
+      .finally(() => setSaving(false))
+  }
 
   return (
-    <Section
+    <SettingsGroup
       title="局域网 WebDAV"
-      actions={<StatusBadge tone={status.url ? 'success' : status.settings.enabled ? 'danger' : 'neutral'} dot size="sm">
-        {status.url ? '运行中' : status.settings.enabled ? '监听失败' : '已关闭'}
-      </StatusBadge>}
+      actions={
+        <StatusBadge tone={status.url ? 'success' : status.settings.enabled ? 'danger' : 'neutral'} dot size="sm">
+          {status.url ? '运行中' : status.settings.enabled ? '监听失败' : '已关闭'}
+        </StatusBadge>
+      }
     >
-      <SwitchField
-        label="局域网共享"
-        description="让手机等同网设备访问。沿用下方 NAS 暴露范围和只读设置。"
-        checked={draft.enabled}
-        onCheckedChange={(enabled) => setDraft({ ...draft, enabled, host: draft.host || status.addresses[0] || '' })}
-      />
-      {status.url && <div className="kura-card__addr">
-        <code className="kura-card__local" data-testid="dav-lan-url">{status.url}</code>
-        <Button size="sm" variant="ghost" onClick={() => {
-          void window.kura!.copyText(status.url)
-            .then(() => toast.notify({ title: '已复制', description: status.url, tone: 'success' }))
-            .catch((caught: Error) => toast.notify({ title: '复制失败', description: caught.message, tone: 'error' }))
-        }}>复制</Button>
-      </div>}
-      {draft.enabled && <>
-        <div className="kura-dav__basics">
-          <SelectField
-            label="监听地址"
-            value={draft.host}
-            options={addresses.map((address) => ({ value: address, label: address }))}
-            onValueChange={(value) => set('host', value)}
+      {/* 开关只改草稿：打开后要先填账号密码才能真正监听，所以和下面的字段一起保存 */}
+      <SettingsExpander
+        icon={<Wifi {...icon} size={20} />}
+        title="局域网共享"
+        description={status.url ? <CopyUrl url={status.url} testId="dav-lan-url" /> : '让手机等同网设备访问，沿用下方的暴露范围和只读设置'}
+        control={
+          <SwitchField
+            label="局域网共享"
+            checked={draft.enabled}
+            onCheckedChange={(enabled) => setDraft({ ...draft, enabled, host: draft.host || status.addresses[0] || '' })}
           />
-          <TextField label="局域网端口" inputMode="numeric" value={String(draft.port)}
-            onChange={(e) => set('port', Number(e.target.value.replace(/\D/g, '').slice(0, 5)) || 0)} />
-          <SelectField
-            label="连接协议"
-            value={draft.protocol}
-            options={[{ value: 'https', label: 'HTTPS' }, { value: 'http', label: 'HTTP' }]}
-            onValueChange={(value) => set('protocol', value === 'http' ? 'http' : 'https')}
-          />
-          {usesHttps && <>
-            <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} />
-            <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} />
-          </>}
-          <TextField label="共享用户名" value={draft.username} maxLength={64} autoComplete="username"
-            onChange={(e) => set('username', e.target.value)} />
-          <TextField label="共享密码" type="password" autoComplete="new-password" value={password}
-            placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 8 个字符'}
-            onChange={(e) => setPassword(e.target.value)} />
-        </div>
-        <p className="kura-form__note">
-          {usesHttps ? '证书须包含所选 IP，且受手机信任。' : 'HTTP 不加密共享密码和文件内容，请只在信任的网络使用。'}
-          Windows 防火墙须允许所选端口。
-        </p>
-      </>}
-      {status.lastError && <p className="kura-card__error">{status.lastError}</p>}
-      <div className="kura-form__actions">
-        <Button disabled={(!dirty && !status.lastError) || saving || !ready} onClick={() => {
-          setSaving(true)
-          void window.kura!.dav.lanSave(draft, draft.enabled ? password || undefined : undefined)
-            .then((next) => {
-              setStatus(next)
-              setDraft(next.settings)
-              setPassword('')
-              toast.notify({ title: '已保存', tone: 'success' })
-            })
-            .catch((caught: Error) => toast.notify({ title: '保存失败', description: caught.message, tone: 'error', duration: 0 }))
-            .finally(() => setSaving(false))
-        }}>{saving ? '保存中…' : '保存共享设置'}</Button>
-        <Button variant="ghost" disabled={!dirty || saving} onClick={() => {
-          setDraft(status.settings)
-          setPassword('')
-        }}>撤销改动</Button>
-      </div>
-    </Section>
+        }
+        open={draft.enabled || dirty}
+      >
+        {draft.enabled && (
+          <>
+            <SettingsRow title="监听地址" description="这台电脑在局域网里的 IP">
+              <SelectField label="监听地址" value={draft.host} options={addresses.map((address) => ({ value: address, label: address }))} onValueChange={(value) => set('host', value)} />
+            </SettingsRow>
+            <SettingsRow title="端口" description="Windows 防火墙须允许这个端口">
+              <TextField label="局域网端口" inputMode="numeric" data-size="short" value={String(draft.port)} onChange={(e) => set('port', portInput(e.target.value))} />
+            </SettingsRow>
+            <SettingsRow title="协议" description={usesHttps ? '证书须包含所选 IP，且受手机信任' : 'HTTP 不加密密码和文件内容，只在信任的网络使用'}>
+              <SelectField
+                label="连接协议"
+                value={draft.protocol}
+                options={[{ value: 'https', label: 'HTTPS' }, { value: 'http', label: 'HTTP' }]}
+                onValueChange={(value) => set('protocol', value === 'http' ? 'http' : 'https')}
+              />
+            </SettingsRow>
+            {usesHttps && (
+              <>
+                <SettingsRow title="证书路径" description="PEM 格式">
+                  <TextField label="HTTPS 证书路径（PEM）" value={draft.certPath} onChange={(e) => set('certPath', e.target.value)} spellCheck={false} />
+                </SettingsRow>
+                <SettingsRow title="私钥路径" description="PEM 格式">
+                  <TextField label="HTTPS 私钥路径（PEM）" value={draft.keyPath} onChange={(e) => set('keyPath', e.target.value)} spellCheck={false} />
+                </SettingsRow>
+              </>
+            )}
+            <SettingsRow title="用户名">
+              <TextField label="共享用户名" value={draft.username} maxLength={64} autoComplete="username" onChange={(e) => set('username', e.target.value)} />
+            </SettingsRow>
+            <SettingsRow title="密码" description={status.passwordConfigured ? '留空沿用原密码' : '至少 8 个字符'}>
+              <TextField
+                label="共享密码"
+                type="password"
+                autoComplete="new-password"
+                value={password}
+                placeholder={status.passwordConfigured ? '留空沿用原密码' : '至少 8 个字符'}
+                onChange={(e) => setPassword(e.target.value)}
+              />
+            </SettingsRow>
+          </>
+        )}
+        {status.lastError && (
+          <SettingsRow>
+            <p className="kura-set-error">{status.lastError}</p>
+          </SettingsRow>
+        )}
+        {(dirty || status.lastError) && (
+          <SettingsFooter>
+            {missing && <span className="kura-set-footer__note">{missing}</span>}
+            <Button
+              variant="ghost"
+              disabled={!dirty || saving}
+              onClick={() => {
+                setDraft(status.settings)
+                setPassword('')
+              }}
+            >
+              撤销
+            </Button>
+            <Button disabled={saving || !ready} onClick={save}>
+              {saving ? '保存中…' : '保存共享设置'}
+            </Button>
+          </SettingsFooter>
+        )}
+      </SettingsExpander>
+    </SettingsGroup>
   )
 }
 
@@ -794,6 +882,7 @@ function LanDavPanel() {
  * 它是**唯一**一份范围：文件页的浏览、本机 WebDAV、Z: 盘、外部程序都由它裁。
  *
  * 保存是整体替换（服务端契约如此）：删一条再保存必须真的删掉。
+ * 放行、排除、只读改完一起保存：范围是整体替换，逐条即时保存会让中间态（比如先删 / 还没加新目录）短暂生效。
  */
 function NasScopePanel() {
   const toast = useToast()
@@ -824,7 +913,7 @@ function NasScopePanel() {
 
   if (loadError) {
     return (
-      <Section title="暴露范围">
+      <SettingsGroup title="暴露范围">
         <Banner
           tone="warning"
           description={
@@ -835,47 +924,51 @@ function NasScopePanel() {
             </>
           }
         />
-      </Section>
+      </SettingsGroup>
     )
   }
   if (!scope || !draft) return null
 
   const dirty = JSON.stringify(draft) !== JSON.stringify(scope)
   const set = <K extends keyof NasScopeView>(key: K, value: NasScopeView[K]) => setDraft({ ...draft, [key]: value })
+  const isDefault = JSON.stringify({ ...draft, ...scope.defaults }) === JSON.stringify(draft)
 
   return (
     <>
-      <Section
+      <SettingsGroup
         title="暴露范围"
-        description="存在 NAS 上，与 NAS 管理页共用同一份"
+        actions={<span className="kura-set-group__hint">存在 NAS 上，文件页、本机 WebDAV、挂载盘共用这一份</span>}
       >
-        <p className="kura-form__note">
-          文件页的浏览、本机 WebDAV、Z: 盘、以及给其他程序用的 WebDAV，看到的都是这份范围裁剪后的结果。改完立即生效。
-        </p>
-        <div className="kura-dav__rules">
-          <RuleList
-            testId="scope-include"
-            label="放行目录"
-            description="这些目录及其下所有内容可见。上级目录会自动露出通往它的路径（只读）。"
-            rules={draft.include}
-            onChange={(v) => set('include', v)}
-          />
-          <RuleList
-            testId="scope-exclude"
-            label="排除目录"
-            description="优先于放行：放行了 /volume1 又想挡住其中一个子目录，就加在这里。按路径前缀判断，写目录本身即可，支持 * 通配。"
-            rules={draft.exclude}
-            onChange={(v) => set('exclude', v)}
-          />
-        </div>
-        <SwitchField
-          label="只读"
-          description="所有走 WebDAV 的读写都变成只读（文件页、本机 WebDAV、Z: 盘都受影响）"
-          checked={draft.readOnly}
-          onCheckedChange={(v) => set('readOnly', v)}
+        <SettingsCard icon={<Lock {...icon} size={20} />} title="只读" description="所有走 WebDAV 的读写都变成只读">
+          <SwitchField label="只读" checked={draft.readOnly} onCheckedChange={(v) => set('readOnly', v)} />
+        </SettingsCard>
+        <RuleList
+          testId="scope-include"
+          label="放行目录"
+          icon={<FolderCheck {...icon} size={20} />}
+          description="这些目录及其下所有内容可见；上级目录只露出通往它的路径"
+          rules={draft.include}
+          onChange={(v) => set('include', v)}
         />
-        <div className="kura-form__actions">
+        <RuleList
+          testId="scope-exclude"
+          label="排除目录"
+          icon={<FolderX {...icon} size={20} />}
+          description="优先于放行，按路径前缀判断，支持 * 通配"
+          rules={draft.exclude}
+          onChange={(v) => set('exclude', v)}
+        />
+        {/* 保存栏常驻在组底部：范围要整体提交，有改动时高亮 */}
+        <div className="kura-set-savebar" data-dirty={dirty || undefined}>
+          <span>{dirty ? '有未保存的改动，保存后对下一个请求立即生效' : '范围已是最新'}</span>
+          <Button variant="ghost" size="sm" disabled={isDefault || saving} onClick={() => setDraft({ ...draft, ...scope.defaults })}>
+            恢复默认
+          </Button>
+          <Button variant="ghost" size="sm" disabled={!dirty || saving} onClick={() => setDraft(scope)}>
+            撤销
+          </Button>
           <Button
+            size="sm"
             data-testid="scope-save"
             disabled={!dirty || saving}
             onClick={() => {
@@ -893,46 +986,46 @@ function NasScopePanel() {
           >
             {saving ? '保存中…' : '保存'}
           </Button>
-          <Button variant="ghost" disabled={JSON.stringify(draft) === JSON.stringify(scope)} onClick={() => setDraft({ ...scope, ...scope.defaults })}>
-            恢复默认
-          </Button>
-          <Button variant="ghost" disabled={!dirty} onClick={() => setDraft(scope)}>
-            撤销改动
-          </Button>
         </div>
-      </Section>
+      </SettingsGroup>
 
-      <Section title="可见性自检">
-        <p className="kura-form__note">输一个 NAS 路径，看它按当前已保存的规则能不能被看到、写入，以及是哪条规则决定的。</p>
-        <form
-          className="kura-rules__add"
-          onSubmit={(event) => {
-            event.preventDefault()
-            void window
-              .kura!.nasScope.check(probe)
-              .then(setProbeResult)
-              .catch((caught: Error) => toast.notify({ title: '自检失败', description: caught.message, tone: 'error' }))
-          }}
+      <SettingsGroup title="可见性自检">
+        <SettingsCard
+          wide
+          icon={<ScanSearch {...icon} size={20} />}
+          title="检查一个路径"
+          description="按已保存的规则，看它能不能被看到、写入，以及是哪条规则决定的"
         >
-          <TextField label="NAS 路径" value={probe} onChange={(e) => setProbe(e.target.value)} spellCheck={false} />
-          <Button type="submit" size="sm" variant="secondary">
-            检查
-          </Button>
-          <Button size="sm" variant="secondary" icon={<Folder {...icon} />} data-testid="probe-picker-open" onClick={() => setProbePickerOpen(true)}>
-            浏览…
-          </Button>
-        </form>
+          <form
+            className="kura-set-add kura-rules__add"
+            onSubmit={(event) => {
+              event.preventDefault()
+              void window
+                .kura!.nasScope.check(probe)
+                .then(setProbeResult)
+                .catch((caught: Error) => toast.notify({ title: '自检失败', description: caught.message, tone: 'error' }))
+            }}
+          >
+            <TextField label="NAS 路径" value={probe} onChange={(e) => setProbe(e.target.value)} spellCheck={false} />
+            <Button type="submit" size="sm" variant="secondary">
+              检查
+            </Button>
+            <Button size="sm" variant="ghost" icon={<Folder {...icon} />} data-testid="probe-picker-open" onClick={() => setProbePickerOpen(true)}>
+              浏览…
+            </Button>
+          </form>
+          {probeResult && (
+            <p className="kura-dav__probe" data-testid="scope-probe" data-visibility={probeResult.visibility}>
+              <StatusBadge tone={probeResult.visibility === 'full' ? 'success' : probeResult.visibility === 'ancestor' ? 'warning' : 'neutral'} size="sm">
+                {probeResult.visibility === 'full' ? (probeResult.writable ? '可见 · 可写' : '可见 · 只读') : probeResult.visibility === 'ancestor' ? '仅路过' : '不可见'}
+              </StatusBadge>
+              <code>{probeResult.path}</code>
+              <span>{probeResult.reason}</span>
+            </p>
+          )}
+        </SettingsCard>
         <DirPicker open={probePickerOpen} onOpenChange={setProbePickerOpen} title="选择要自检的目录" onPick={setProbe} />
-        {probeResult && (
-          <p className="kura-dav__probe" data-testid="scope-probe" data-visibility={probeResult.visibility}>
-            <StatusBadge tone={probeResult.visibility === 'full' ? 'success' : probeResult.visibility === 'ancestor' ? 'warning' : 'neutral'} size="sm">
-              {probeResult.visibility === 'full' ? (probeResult.writable ? '可见 · 可写' : '可见 · 只读') : probeResult.visibility === 'ancestor' ? '仅路过' : '不可见'}
-            </StatusBadge>
-            <code>{probeResult.path}</code>
-            <span>{probeResult.reason}</span>
-          </p>
-        )}
-      </Section>
+      </SettingsGroup>
     </>
   )
 }

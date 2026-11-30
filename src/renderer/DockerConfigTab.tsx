@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Cpu, HardDrive, Info, RefreshCw, Server, Terminal } from 'lucide-react'
-import { Banner, Button, EmptyState, Section, SwitchField, TextField, useToast } from '@sakura-ui/react'
+import { Globe, Info, Layers, RefreshCw, Server } from 'lucide-react'
+import { Button, EmptyState, TextField } from '@sakura-ui/react'
+import { SettingsCard, SettingsExpander, SettingsGroup, SettingsRow } from './settings-ui.js'
 import { useSettings } from '@sakura-ui/electron-react'
 import type { DockerInfo } from '../core/docker-types.js'
 import { kuraSettingsDefaults, type KuraSettings } from '../shared/settings.js'
@@ -30,15 +31,14 @@ function formatBytes(n: number): string {
 /** 一行只读信息：左标签、右值。 */
 function InfoRow({ label, value, mono }: { label: string; value: string; mono?: boolean }): React.JSX.Element {
   return (
-    <div className="kura-docker-config__row">
-      <span className="kura-docker-config__label">{label}</span>
-      <span className={mono ? 'kura-docker-config__value is-mono' : 'kura-docker-config__value'}>{value || '—'}</span>
+    <div className="kura-set-info__row">
+      <dt>{label}</dt>
+      <dd className={mono ? 'is-mono' : undefined}>{value || '—'}</dd>
     </div>
   )
 }
 
 export function DockerConfigTab(): React.JSX.Element {
-  const toast = useToast()
   const [info, setInfo] = useState<DockerInfo | null>(null)
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(true)
@@ -84,13 +84,20 @@ export function DockerConfigTab(): React.JSX.Element {
   // kura-server 没配加速器时，用户填的这个站点就是唯一的来源 —— 分开说清楚
   const kuraMirror = settings.dbRegistryMirror.trim()
 
+  const big = { size: 20, strokeWidth: 1.7, 'aria-hidden': true } as const
   return (
-    <div className="kura-docker-config" data-testid="docker-config">
-      <Section
-        title="镜像站点"
-        description="Kura 查「可装的数据库版本」时用哪个站点。留空走 Docker Hub 官方；都连不上时用内置的常用版本。"
-      >
-        <div className="kura-docker-config__form">
+    <div className="kura-docker-config kura-settings-page" data-testid="docker-config">
+      <SettingsGroup title="镜像站点">
+        <SettingsCard
+          wide
+          icon={<Globe {...big} />}
+          title="查版本用的镜像站点"
+          description={
+            <>
+              只影响 Kura 查「可装的数据库版本」，不改 NAS 上 docker 拉镜像的配置。留空走 Docker Hub 官方。常见：<code>docker.1ms.run</code>
+            </>
+          }
+        >
           <TextField
             label="镜像站点"
             value={settings.dbRegistryMirror}
@@ -98,51 +105,16 @@ export function DockerConfigTab(): React.JSX.Element {
             placeholder="如 docker.1ms.run（留空走官方）"
             spellCheck={false}
           />
-          <p className="kura-form__note">
-            常见公共加速器：<code>docker.1ms.run</code>、<code>docker.m.daocloud.io</code>（后者不提供版本列表，只能拉镜像）。
-          </p>
-        </div>
-
-        <Banner
-          tone="neutral"
-          title="这一项和「NAS 上的镜像加速器」不是一回事"
-          description={
-            <>
-              这里填的只影响 <strong>Kura 查版本列表</strong>。
-              NAS 上 docker 拉镜像走的是 <code>daemon.json</code> 里的 <code>registry-mirrors</code>
-              （见下面「系统信息」里的实际配置）—— 那个要改得重启 dockerd，会停掉 NAS 上所有容器，
-              所以 Kura 不代改，需要时请自己在 NAS 上操作。
-            </>
-          }
-        />
-      </Section>
-
-      <Section title="系统信息" description="NAS 上 Docker 守护进程的实际情况（只读）。">
-        <div className="kura-docker-config__grid">
-          <InfoRow label="版本" value={info ? `${info.version}（API ${info.apiVersion}）` : ''} mono />
-          <InfoRow label="系统" value={info ? `${info.os} · ${info.architecture}` : ''} />
-          <InfoRow label="内核" value={info?.kernel ?? ''} mono />
-          <InfoRow label="存储驱动" value={info?.storageDriver ?? ''} mono />
-          <InfoRow label="日志驱动" value={info?.loggingDriver ?? ''} mono />
-          <InfoRow label="cgroup" value={info?.cgroupVersion ?? ''} mono />
-          <InfoRow label="根目录" value={info?.rootDir ?? ''} mono />
-          <InfoRow
-            label="资源"
-            value={info ? `${info.cpus} 核 · ${formatBytes(info.memoryTotal)}` : ''}
-          />
-          <InfoRow
-            label="容器"
-            value={info ? `${info.containers} 个（${info.containersRunning} 运行 · ${info.containersStopped} 停止）` : ''}
-          />
-          <InfoRow label="镜像" value={info ? `${info.images} 个` : ''} />
-        </div>
-
-        <div className="kura-docker-config__mirrors">
-          <div className="kura-docker-config__mirrors-head">
-            <span className="kura-docker-config__label">NAS 上的镜像加速器（daemon.json）</span>
-          </div>
+        </SettingsCard>
+        <SettingsExpander
+          icon={<Layers {...big} />}
+          title="NAS 上的镜像加速器"
+          description={hasMirrors ? 'daemon.json 里的 registry-mirrors，docker 拉镜像走这里' : '没配，docker 拉镜像直接走 Docker Hub 官方，国内网络下会很慢'}
+          control={<span>{hasMirrors ? `${info!.registryMirrors.length} 个` : '未配置'}</span>}
+          defaultOpen={hasMirrors}
+        >
           {hasMirrors ? (
-            <ul className="kura-docker-config__mirrorlist">
+            <ul className="kura-set-list">
               {info!.registryMirrors.map((mirror) => (
                 <li key={mirror}>
                   <code>{mirror}</code>
@@ -150,41 +122,44 @@ export function DockerConfigTab(): React.JSX.Element {
               ))}
             </ul>
           ) : (
-            <p className="kura-form__note">
-              没配（docker 拉镜像直接走 Docker Hub 官方）。国内网络下这会让拉镜像很慢或失败 ——
-              想配的话要在 NAS 上改 <code>/etc/docker/daemon.json</code> 再重启 docker。
-            </p>
+            <SettingsRow>
+              <p className="kura-form__note">
+                要配得在 NAS 上改 <code>/etc/docker/daemon.json</code> 再重启 docker（会停掉所有容器，所以 Kura 不代改）。
+                {kuraMirror ? <> 上面填的 <code>{kuraMirror}</code> 只用于查版本，没有配到 NAS 的 docker 上。</> : null}
+              </p>
+            </SettingsRow>
           )}
-          {!hasMirrors && kuraMirror ? (
-            <p className="kura-form__note">
-              你给 Kura 填的 <code>{kuraMirror}</code> 只用于查版本，<strong>没有配到 NAS 的 docker 上</strong>。
-            </p>
-          ) : null}
-        </div>
+        </SettingsExpander>
+      </SettingsGroup>
 
-        <div className="kura-form__actions">
-          <Button variant="ghost" icon={<RefreshCw {...icon} />} disabled={loading} onClick={() => void load()}>
+      <SettingsGroup
+        title="系统信息"
+        actions={
+          <Button size="sm" variant="ghost" icon={<RefreshCw {...icon} />} disabled={loading} onClick={() => void load()}>
             {loading ? '读取中…' : '刷新'}
           </Button>
+        }
+      >
+        <div className="kura-set-card kura-set-card--info">
+          <dl className="kura-set-info">
+            <InfoRow label="版本" value={info ? `${info.version}（API ${info.apiVersion}）` : ''} mono />
+            <InfoRow label="系统" value={info ? `${info.os} · ${info.architecture}` : ''} />
+            <InfoRow label="内核" value={info?.kernel ?? ''} mono />
+            <InfoRow label="存储驱动" value={info?.storageDriver ?? ''} mono />
+            <InfoRow label="日志驱动" value={info?.loggingDriver ?? ''} mono />
+            <InfoRow label="cgroup" value={info?.cgroupVersion ?? ''} mono />
+            <InfoRow label="根目录" value={info?.rootDir ?? ''} mono />
+            <InfoRow label="资源" value={info ? `${info.cpus} 核 · ${formatBytes(info.memoryTotal)}` : ''} />
+            <InfoRow label="容器" value={info ? `${info.containers} 个（${info.containersRunning} 运行 · ${info.containersStopped} 停止）` : ''} />
+            <InfoRow label="镜像" value={info ? `${info.images} 个` : ''} />
+          </dl>
         </div>
-      </Section>
-
-      <Section title="说明" description="为什么这里没有「改 Docker 配置」的按钮。">
-        <Banner
-          tone="neutral"
-          description={
-            <>
-              Kura 对 NAS 上的 Docker 只做<strong>容器与镜像层面的操作</strong>（起停、重建、拉取、清理），
-              不碰守护进程本身的配置。<code>daemon.json</code> 里那些项（加速器、存储驱动、日志上限、data-root）
-              改完都要重启 dockerd，而重启会停掉 NAS 上<strong>所有</strong>容器 ——
-              包括正在给别的应用用的服务。这种操作应该由你在 NAS 上按自己的时间安排做，不该由一个客户端的按钮触发。
-            </>
-          }
+        <SettingsCard
+          icon={<Info {...big} />}
+          title="为什么没有「改 Docker 配置」的按钮"
+          description="daemon.json 里的项改完都要重启 dockerd，会停掉 NAS 上所有容器，应该由你按自己的时间在 NAS 上做。要跑 docker 命令可以去「终端」页"
         />
-        <p className="kura-form__note">
-          <Info {...icon} /> 需要看容器日志、跑 docker 命令的话：「终端」页直接给的是宿主 root shell。
-        </p>
-      </Section>
+      </SettingsGroup>
     </div>
   )
 }

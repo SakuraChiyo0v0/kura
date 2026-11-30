@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { PanelBottomClose, Palette, Power, Server, Trash2 } from 'lucide-react'
 import {
   Button,
   EmptyState,
@@ -12,9 +13,6 @@ import {
   useToast,
 } from '@sakura-ui/react'
 import {
-  SettingsPage,
-  SettingsRow,
-  SettingsSection,
   TitleBar,
   WindowControls,
   useSettings,
@@ -36,6 +34,7 @@ import { OverviewView } from './OverviewView.js'
 import { StartupProgress } from './StartupProgress.js'
 import { TerminalView } from './TerminalView.js'
 import { UpdateReadyToast, UpdatesSection, WhatsNew } from './UpdatesView.js'
+import { SettingsCard, SettingsExpander, SettingsGroup } from './settings-ui.js'
 import { findPage, pages, type PageDef, type PageId } from './pages.js'
 import { useConnection, useMirrorSnapshot } from './use-mirror.js'
 
@@ -78,47 +77,40 @@ function SettingsView({
   onConnectionCleared: () => void
 }) {
   const toast = useToast()
+  const big = { size: 20, strokeWidth: 1.7, 'aria-hidden': true } as const
   return (
-    <SettingsPage description="改动立即生效并保存。">
-      <SettingsSection title="外观">
-        <SettingsRow
-          label="主题"
-          description="跟随系统时按 Windows 的亮暗偏好自动切换"
-          control={
-            <SelectField
-              label="主题"
-              value={settings.theme}
-              options={themeOptions}
-              onValueChange={(value) => set('theme', value as ThemePreference)}
-            />
-          }
-        />
-      </SettingsSection>
-      <SettingsSection title="运行">
-        <SwitchField
-          label="关闭窗口时退到托盘"
-          description="服务映射在后台继续运行；从托盘菜单选「退出」才会真正关闭"
-          checked={settings.closeToTray}
-          onCheckedChange={(value) => set('closeToTray', value)}
-        />
-        <SwitchField
-          label="登录 Windows 时自动启动"
-          description="开机后直接在托盘里跑映射，不弹窗口"
-          checked={settings.openAtLogin}
-          onCheckedChange={(value) => set('openAtLogin', value)}
-        />
-      </SettingsSection>
-      <SettingsSection title="NAS 连接">
-        <div className="kura-settings-connection">
-          {connection?.configured ? (
-            <ConnectionForm summary={connection} onSaved={onConnectionSaved} submitLabel="保存并重新连接" />
-          ) : (
-            <p className="kura-form__note">还没有连接 NAS。</p>
-          )}
-          {connection?.configured && (
-            <div className="kura-form__actions">
+    <div className="kura-settings-page">
+      <SettingsGroup title="外观">
+        <SettingsCard icon={<Palette {...big} />} title="主题" description="跟随系统时按 Windows 的亮暗偏好自动切换">
+          <SelectField label="主题" value={settings.theme} options={themeOptions} onValueChange={(value) => set('theme', value as ThemePreference)} />
+        </SettingsCard>
+      </SettingsGroup>
+
+      <SettingsGroup title="运行">
+        <SettingsCard icon={<PanelBottomClose {...big} />} title="关闭窗口时退到托盘" description="服务映射在后台继续运行；从托盘菜单选「退出」才会真正关闭">
+          <SwitchField label="关闭窗口时退到托盘" checked={settings.closeToTray} onCheckedChange={(value) => set('closeToTray', value)} />
+        </SettingsCard>
+        <SettingsCard icon={<Power {...big} />} title="登录 Windows 时自动启动" description="开机后直接在托盘里跑映射，不弹窗口">
+          <SwitchField label="登录 Windows 时自动启动" checked={settings.openAtLogin} onCheckedChange={(value) => set('openAtLogin', value)} />
+        </SettingsCard>
+      </SettingsGroup>
+
+      <SettingsGroup title="NAS 连接">
+        {connection?.configured ? (
+          <>
+            <SettingsExpander
+              icon={<Server {...big} />}
+              title="连接与凭据"
+              description={connection.base ? <code>{connection.base}</code> : '设备 ID、账号密码、链路模式和网关端口'}
+              data-flat
+            >
+              <div className="kura-settings-connection">
+                <ConnectionForm summary={connection} onSaved={onConnectionSaved} submitLabel="保存并重新连接" />
+              </div>
+            </SettingsExpander>
+            <SettingsCard icon={<Trash2 {...big} />} title="清除连接与凭据" description="映射会立即停止，需要重新走一遍引导">
               <Button
-                variant="ghost"
+                variant="secondary"
                 onClick={() => {
                   if (!window.confirm('清除已保存的连接与凭据？映射会立即停止，需要重新走一遍引导。')) return
                   // 失败要说：清不掉却什么也不弹，用户会以为已经清了
@@ -128,15 +120,18 @@ function SettingsView({
                     .catch((caught: Error) => toast.notify({ title: '清除失败', description: caught.message, tone: 'error', duration: 0 }))
                 }}
               >
-                清除连接与凭据
+                清除
               </Button>
-            </div>
-          )}
-        </div>
-      </SettingsSection>
-      <UpdatesSection autoCheck={settings.autoCheckUpdates} onAutoCheckChange={(value) => set('autoCheckUpdates', value)} />
+            </SettingsCard>
+          </>
+        ) : (
+          <SettingsCard icon={<Server {...big} />} title="还没有连接 NAS" />
+        )}
+      </SettingsGroup>
+
       <McpSection enabled={settings.mcpEnabled} port={settings.mcpPort} onSetting={set} />
-    </SettingsPage>
+      <UpdatesSection autoCheck={settings.autoCheckUpdates} onAutoCheckChange={(value) => set('autoCheckUpdates', value)} />
+    </div>
   )
 }
 
@@ -277,7 +272,8 @@ export function App() {
   const theme = useResolvedTheme(settings.theme)
   return (
     <SakuraProvider theme={theme} motionPreset="soft">
-      <ToastProvider>
+      {/* 同时最多两条：多了会盖住页面右下角的内容（挂载页的按钮、数据库表格） */}
+      <ToastProvider limit={2}>
         <div className="kura-app">
           <TitleBar title="Kura" actions={<WindowControls />} />
           {/* 放在 Shell 外：引导页上也要能收到「新版本已下载」 */}

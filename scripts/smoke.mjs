@@ -416,12 +416,12 @@ function handleDb(req, res, body) {
   }
   if (path === '/api/db/list') return json(200, { databases: dbState.databases, tunnelAvailable: dbState.databases.length > 0, installAvailable: true })
   if (path === '/api/db/create' && req.method === 'POST') {
-    const { engine, name } = JSON.parse(body.toString() || '{}')
+    const { engine, name, image } = JSON.parse(body.toString() || '{}')
     const t = dbState.templates.find((x) => x.engine === engine)
     if (!t) return json(400, { error: '不认识的引擎' })
     if (dbState.databases.some((d) => d.name === name)) return json(409, { error: '这个名字已经有了' })
     dbState.databases.push({ name, engine, container: name, state: 'running', status: 'Up 1 second (healthy)', health: 'healthy', port: t.port, hostPort: 0, database: t.database, username: t.username, managed: true, networked: true, dir: `/volume1/docker/${name}` })
-    return json(200, { ok: true, name, engine, output: `[+] Running 2/2\n ✔ Container ${name}  Started\n`, connection: { container: name, port: t.port, database: t.database, user: t.username } })
+    return json(200, { ok: true, name, engine, image: image || t.image, output: `[+] Running 2/2\n ✔ Container ${name}  Started\n`, connection: { container: name, port: t.port, database: t.database, user: t.username } })
   }
   const m = /^\/api\/db\/([^/]+)(?:\/(\w+))?$/.exec(path)
   if (m) {

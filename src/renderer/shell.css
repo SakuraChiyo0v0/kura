@@ -10,6 +10,32 @@ body {
 
 :root {
   color-scheme: light dark;
+
+  /* 字号档位（对照 Fluent 2 类型梯度，正文 13px）：说明 12 · 正文 13 · 强调 14 · 小标题 16 · 页标题 24 */
+  --kura-text-xs: 11px;
+  --kura-text-sm: 12px;
+  --kura-text-md: 13px;
+  --kura-text-lg: 14px;
+  --kura-text-xl: 16px;
+  --kura-text-2xl: 24px;
+  --kura-text-3xl: 28px;
+
+  /* 间距档位：4 的倍数。卡片之间 4，卡片内边距 12/16，组之间 24，页面边距 32 */
+  --kura-space-1: 4px;
+  --kura-space-2: 8px;
+  --kura-space-3: 12px;
+  --kura-space-4: 16px;
+  --kura-space-5: 24px;
+  --kura-space-6: 32px;
+
+  /* 圆角：控件 6 · 卡片 8 · 浮层 12（Windows 11 的 4/8 放大一档，配 Sakura 的柔和风格） */
+  --kura-radius-sm: 6px;
+  --kura-radius-md: 8px;
+  --kura-radius-lg: 12px;
+
+  /* 页面内容最大宽度：设置类页面单列 960，列表类页面 1200 */
+  --kura-content-narrow: 960px;
+  --kura-content-wide: 1200px;
 }
 
 body {
@@ -18,7 +44,7 @@ body {
   background: var(--sk-bg);
   color: var(--sk-ink);
   font-family: var(--sk-font);
-  font-size: 13px;
+  font-size: var(--kura-text-md);
   line-height: 1.55;
   -webkit-font-smoothing: antialiased;
 }
@@ -54,7 +80,7 @@ body {
 }
 
 .kura-brand {
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
   font-weight: 640;
   letter-spacing: 0.01em;
   white-space: nowrap;
@@ -64,7 +90,7 @@ body {
   flex: 1;
   min-width: 0;
   overflow: auto;
-  padding: 26px 30px 40px;
+  padding: var(--kura-space-6) var(--kura-space-6) 48px;
   background: var(--sk-bg);
 }
 
@@ -81,23 +107,23 @@ body {
 
 .kura-page-header {
   display: grid;
-  gap: 6px;
-  margin-bottom: 22px;
+  gap: var(--kura-space-1);
+  margin-bottom: var(--kura-space-5);
   max-width: 72ch;
 }
 
 .kura-page-title {
   margin: 0;
-  font-size: 21px;
+  font-size: var(--kura-text-2xl);
   font-weight: 640;
-  line-height: 1.3;
-  letter-spacing: -0.015em;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
 }
 
 .kura-page-summary {
   margin: 0;
   color: var(--sk-muted);
-  font-size: 12.5px;
+  font-size: var(--kura-text-md);
 }
 
 .kura-placeholder {
@@ -112,7 +138,7 @@ body {
 .kura-eyebrow {
   margin: 0;
   color: var(--sk-accent-text);
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   font-weight: 620;
   letter-spacing: 0.08em;
 }
@@ -153,7 +179,7 @@ body {
 .kura-form__group legend {
   padding: 0 6px;
   margin-left: -6px;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   font-weight: 620;
   color: var(--sk-muted);
 }
@@ -167,7 +193,7 @@ body {
 .kura-form__note {
   margin: 0;
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 /* 表单里的行内提示：缺必填项这类「还没填完」的事说在字段旁，别弹全局 toast */
@@ -176,7 +202,7 @@ body {
   align-items: center;
   gap: 6px;
   margin: 0;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   color: var(--sk-warning-text);
 }
 
@@ -188,14 +214,6 @@ body {
   display: flex;
   flex-wrap: wrap;
   gap: 10px;
-}
-
-/* 设置页是窄列表单：外壳自己带 max-width:760px，但默认左贴边，右边空一大块。
-   页头由外壳渲染、在 SettingsPage 之外，只收窄卡片会让标题和表单错开两列 ——
-   所以收在面板这一层，把「页头 + 表单」整列一起居中，跟引导页、启动进度一致。 */
-.kura-main[data-page='settings'] > .sk-page-transition > .sk-page-panel {
-  max-width: 760px;
-  margin-inline: auto;
 }
 
 .kura-settings-connection {
@@ -219,7 +237,7 @@ body {
   grid-template-columns: 16px auto 1fr;
   align-items: start;
   gap: 8px;
-  font-size: 12.5px;
+  font-size: var(--kura-text-md);
 }
 
 .kura-test__step[data-ok='true'] svg {
@@ -283,7 +301,7 @@ body {
 
 /* 「外网中继」四个字放在库默认的大号数字字号上太重：文字型的值收小一档，数字仍用原字号 */
 .kura-stats .sk-stat-card:first-child .sk-stat-value strong {
-  font-size: 26px;
+  font-size: var(--kura-text-3xl);
   letter-spacing: 0;
   line-height: 1.38; /* 与数字卡的 36px × 1.15 同高，四张卡的说明行对齐 */
 }
@@ -300,7 +318,7 @@ body {
 
 .kura-section__head h2 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
   font-weight: 640;
 }
 
@@ -338,7 +356,7 @@ body {
 .kura-service-list__addr {
   color: var(--sk-muted);
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   /* 字号比正文小，行高按正文的 1.55 算出来会偏高、与左边的服务名不平。
      固定 18px，也让可点与不可点这两行算出来是同一个数。 */
   line-height: 18px;
@@ -438,7 +456,7 @@ body {
 
 .kura-card__title h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
   font-weight: 640;
   overflow-wrap: anywhere;
 }
@@ -461,7 +479,7 @@ body {
 .kura-card__local {
   color: var(--sk-accent-text);
   font-family: var(--kura-font-mono);
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
   font-weight: 600;
   text-decoration: none;
 }
@@ -477,7 +495,7 @@ body {
   justify-self: start;
   margin-top: -6px;
   color: var(--sk-muted);
-  font-size: 11.5px;
+  font-size: var(--kura-text-sm);
   text-decoration: none;
 }
 
@@ -499,12 +517,12 @@ body {
 
 .kura-card__stats dt {
   color: var(--sk-muted);
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
 }
 
 .kura-card__stats dd {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--kura-text-md);
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
@@ -548,7 +566,7 @@ body {
   border-radius: var(--sk-radius-control);
   background: var(--sk-surface-sunken);
   color: var(--sk-danger-text);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -564,7 +582,7 @@ body {
 
 .kura-card__meta {
   color: var(--sk-muted);
-  font-size: 11.5px;
+  font-size: var(--kura-text-sm);
 }
 
 /* 一个容器一张卡片；每个入口一行，开关与端口互不影响。
@@ -597,7 +615,7 @@ body {
   background: none;
   color: var(--sk-muted);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   cursor: pointer;
 }
 
@@ -657,7 +675,7 @@ body {
 }
 
 .kura-entry__addr {
-  font-size: 13px;
+  font-size: var(--kura-text-md);
   overflow: hidden;
   max-width: 100%;
   text-overflow: ellipsis;
@@ -669,7 +687,7 @@ body {
   align-items: center;
   gap: 6px;
   color: var(--sk-muted);
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
 }
 
 /* 操作图标平时淡一点，悬停这一行才完全显出来，免得每行都是一排按钮 */
@@ -691,7 +709,7 @@ body {
   place-items: center;
   width: 28px;
   height: 28px;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   color: var(--sk-muted);
 }
 
@@ -713,7 +731,7 @@ body {
   align-items: center;
   gap: 6px;
   font-family: var(--kura-font-mono);
-  font-size: 13px;
+  font-size: var(--kura-text-md);
 }
 
 .kura-entry__host {
@@ -724,7 +742,7 @@ body {
   width: 7ch;
   padding: 3px 6px;
   border: 1px solid var(--sk-line);
-  border-radius: 6px;
+  border-radius: var(--kura-radius-sm);
   background: var(--sk-surface);
   color: var(--sk-ink);
   font: inherit;
@@ -743,7 +761,7 @@ body {
 .kura-entry-stats summary {
   width: fit-content;
   color: var(--sk-muted);
-  font-size: 11.5px;
+  font-size: var(--kura-text-sm);
   cursor: pointer;
 }
 
@@ -755,7 +773,7 @@ body {
   width: 100%;
   margin-top: 6px;
   border-collapse: collapse;
-  font-size: 11.5px;
+  font-size: var(--kura-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -824,7 +842,7 @@ body {
   gap: 4px;
   padding: 3px 6px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--kura-radius-sm);
   background: transparent;
   color: var(--sk-ink);
   font: inherit;
@@ -859,7 +877,7 @@ body {
   gap: 8px;
   padding: 8px 12px;
   border: 1px solid var(--sk-line);
-  border-radius: 10px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-raised);
 }
 
@@ -873,7 +891,7 @@ body {
   border-collapse: collapse;
   background: var(--sk-surface);
   border: 1px solid var(--sk-line);
-  border-radius: 12px;
+  border-radius: var(--kura-radius-lg);
   overflow: hidden;
 }
 
@@ -887,7 +905,7 @@ body {
 .kura-files__table th {
   color: var(--sk-muted);
   font-weight: 560;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   background: var(--sk-surface-sunken);
 }
 
@@ -966,55 +984,9 @@ body {
 
 /* ---------------- 本机 WebDAV ---------------- */
 
-.kura-dav__basics {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-  gap: 12px 20px;
-  align-items: end;
-}
-
-.kura-dav__rules {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
-  gap: 20px;
-  margin-top: 16px;
-}
-
-.kura-rules h3 {
-  margin: 0 0 2px;
-  font-size: 13px;
-}
-
-.kura-rules ul {
-  margin: 8px 0;
-  padding: 0;
-  list-style: none;
-  border: 1px solid var(--sk-line);
-  border-radius: 10px;
-  background: var(--sk-surface-sunken);
-}
-
-.kura-rules li {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 4px 6px 4px 10px;
-}
-
-.kura-rules li + li {
-  border-top: 1px solid var(--sk-line);
-}
-
-.kura-rules code,
 .kura-dav__probe code {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
-}
-
-.kura-rules__empty {
-  color: var(--sk-muted);
-  padding: 8px 10px !important;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-dav__probe {
@@ -1052,7 +1024,7 @@ body {
   max-height: min(46vh, 380px);
   overflow-y: auto;
   border: 1px solid var(--sk-line);
-  border-radius: 10px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
 }
 
@@ -1075,7 +1047,7 @@ body {
   gap: 8px;
   padding: 7px 9px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: none;
   color: inherit;
   font: inherit;
@@ -1115,7 +1087,7 @@ body {
   display: inline-flex;
   align-items: center;
   border: 1px solid var(--sk-line);
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface);
   transition: background var(--sk-fast) var(--sk-ease);
 }
@@ -1154,7 +1126,7 @@ body {
   min-height: 0;
   display: flex;
   border: 1px solid var(--sk-line);
-  border-radius: 12px;
+  border-radius: var(--kura-radius-lg);
   overflow: hidden;
   background: var(--sk-surface-sunken);
 }
@@ -1213,36 +1185,6 @@ body {
 
 /* ---------------- v0.3 模块 ---------------- */
 
-.kura-module {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-  padding: 18px 20px;
-  border: 1px solid var(--sk-line);
-  border-radius: 14px;
-  background: var(--sk-surface);
-}
-
-.kura-module__head {
-  display: flex;
-  align-items: flex-start;
-  gap: 14px;
-}
-
-.kura-module__head > div {
-  flex: 1;
-}
-
-.kura-module__head h2 {
-  margin: 0 0 2px;
-  font-size: 15px;
-}
-
-.kura-module__head > svg {
-  color: var(--sk-accent);
-  margin-top: 2px;
-}
-
 .kura-reqs {
   display: flex;
   flex-direction: column;
@@ -1257,7 +1199,7 @@ body {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 10px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
 }
 
@@ -1280,11 +1222,6 @@ body {
   color: var(--sk-warning);
 }
 
-.kura-module__settings {
-  display: grid;
-  gap: 16px;
-}
-
 /* 挂载形态选择器与它的说明占整行 */
 .kura-module__mode {
   display: grid;
@@ -1298,38 +1235,6 @@ body {
 /* 形态锁住时给个「不可用」的样子：fieldset 的 disabled 只拦住交互，视觉还得自己给 */
 .kura-module__mode:disabled {
   opacity: 0.6;
-}
-
-/* 三个字段各占一格、限宽，别让窗口一宽就把 SelectField 拉成长条。
-   列数跟着卡片自己伸缩（窄了自动换行），单格宽度上限由 max-width 卡住。 */
-.kura-module__fields {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-  gap: 12px 20px;
-  align-items: end;
-  max-width: 660px;
-}
-
-/* 只卡直接子元素那三个字段；folder 模式里「父目录」是嵌在 __folder 里的路径框，要让它宽 */
-.kura-module__fields > .sk-select-field,
-.kura-module__fields > .sk-text-field {
-  max-width: 220px;
-}
-
-/* folder 模式只有一个「父目录 + 选择」，让它整行铺开，不和上面三格的网格对齐 */
-.kura-module__fields > .kura-module__folder {
-  grid-column: 1 / -1;
-}
-
-/* 开关各占一行、整行左对齐：它们是开关，和上面的输入框不是一个东西，
-   混进同一张网格会被挤成一行最右边的小尾巴。 */
-.kura-module__switches {
-  display: grid;
-  gap: 12px;
-}
-
-.kura-module__switches .sk-switch-field {
-  justify-content: flex-start;
 }
 
 /* FluidSegmented 默认按内容宽自适应；三个中文标签要平分整行才不至于竖排折行 */
@@ -1346,13 +1251,6 @@ body {
   margin: 0;
 }
 
-.kura-module__folder {
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 12px 12px;
-  align-items: end;
-}
-
 .kura-module__folder > .kura-form__note {
   grid-column: 1 / -1;
   margin: 0;
@@ -1363,10 +1261,10 @@ body {
   overflow: auto;
   margin: 8px 0 0;
   padding: 10px;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   white-space: pre-wrap;
 }
 
@@ -1411,7 +1309,7 @@ body {
 .kura-docker-project {
   padding: 12px 14px;
   border: 1px solid var(--sk-line);
-  border-radius: 12px;
+  border-radius: var(--kura-radius-lg);
   background: var(--sk-surface);
 }
 
@@ -1424,7 +1322,7 @@ body {
 
 .kura-docker-project__head h3 {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
 }
 
 .kura-docker-project__dir {
@@ -1432,7 +1330,7 @@ body {
   gap: 12px;
   margin: 6px 0 0;
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -1442,7 +1340,7 @@ body {
 .kura-docker-members code,
 .kura-docker-activity code {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-project__links {
@@ -1452,7 +1350,7 @@ body {
   flex-wrap: wrap;
   margin: 6px 0 0;
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-project__links .kura-card__local {
@@ -1480,7 +1378,7 @@ body {
   gap: 6px;
   padding: 2px 4px;
   border: 0;
-  border-radius: 6px;
+  border-radius: var(--kura-radius-sm);
   background: none;
   color: inherit;
   font: inherit;
@@ -1519,7 +1417,7 @@ body {
   border-radius: 999px;
   background: var(--sk-surface-sunken);
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-actions {
@@ -1539,7 +1437,7 @@ body {
 
 .kura-docker-auto .sk-switch-label {
   color: var(--sk-color-text-muted, #6b7280);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   white-space: nowrap;
 }
 
@@ -1565,7 +1463,7 @@ body {
   background: var(--sk-surface);
   border: 1px solid var(--sk-line);
   box-shadow: var(--sk-shadow);
-  border-radius: 17px;
+  border-radius: var(--kura-radius-lg);
   /* 圆角要真的裁切：里面的 pre 是 8px 圆角 + 灰底，贴到底边时会溢出外层圆角 */
   overflow: hidden;
   animation: kura-float-in var(--sk-settle) var(--sk-ease);
@@ -1621,10 +1519,10 @@ body {
   overflow: auto;
   margin: 0;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   line-height: 1.5;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
@@ -1646,7 +1544,7 @@ body {
   overflow: auto;
   padding: 14px 16px;
   border: 1px solid var(--sk-line);
-  border-radius: 14px;
+  border-radius: var(--kura-radius-lg);
   background: var(--sk-surface);
 }
 
@@ -1669,7 +1567,7 @@ body {
 
 .kura-docker-facts dt {
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-facts dd {
@@ -1685,7 +1583,7 @@ body {
 
 .kura-docker-logs h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--kura-text-md);
 }
 
 .kura-docker-logs .kura-docker-output__text {
@@ -1707,7 +1605,7 @@ body {
 
 .kura-docker-activity time {
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   font-variant-numeric: tabular-nums;
 }
 
@@ -1724,7 +1622,7 @@ body {
 .kura-docker-shell__term {
   height: 280px;
   padding: 6px;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
   overflow: hidden;
 }
@@ -1766,7 +1664,7 @@ body {
   flex-direction: column;
   gap: 6px;
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-editor__text {
@@ -1774,11 +1672,11 @@ body {
   resize: vertical;
   padding: 10px 12px;
   border: 1px solid var(--sk-line);
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
   color: var(--sk-ink);
   font-family: var(--kura-font-mono);
-  font-size: 12.5px;
+  font-size: var(--kura-text-md);
   line-height: 1.55;
   tab-size: 2;
   white-space: pre;
@@ -1792,7 +1690,7 @@ body {
 .kura-docker-editor__error {
   margin: 0;
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   white-space: pre-wrap;
 }
 
@@ -1804,7 +1702,7 @@ body {
 
 .kura-docker-review h3 {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--kura-text-md);
 }
 
 .kura-docker-diff {
@@ -1812,10 +1710,10 @@ body {
   overflow: auto;
   margin: 4px 0 0;
   padding: 8px 10px;
-  border-radius: 8px;
+  border-radius: var(--kura-radius-md);
   background: var(--sk-surface-sunken);
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-docker-diff span[data-kind='add'] {
@@ -1840,13 +1738,13 @@ body {
   margin: 32px auto 0;
   padding: 20px 22px;
   border: 1px solid var(--sk-line);
-  border-radius: 14px;
+  border-radius: var(--kura-radius-lg);
   background: var(--sk-surface);
 }
 
 .kura-startup h2 {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: var(--kura-text-lg);
 }
 
 /* 还没轮到的一步：灰掉、不转（只有当前那步转圈） */
@@ -1876,7 +1774,7 @@ body {
 
 .kura-changelog__version {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--kura-text-lg);
   font-weight: 600;
   display: flex;
   align-items: baseline;
@@ -1885,7 +1783,7 @@ body {
 
 .kura-changelog__date {
   color: var(--sk-muted);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   font-weight: 400;
 }
 
@@ -1895,7 +1793,7 @@ body {
   border: 1px solid var(--sk-line);
   border-radius: var(--sk-radius-control);
   background: var(--sk-surface);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   display: grid;
   gap: 4px;
 }
@@ -1903,7 +1801,7 @@ body {
 /* 行内代码：更新日志里的路径与文件名（/webdav、req.url 之类） */
 .kura-changelog__code {
   padding: 1px 5px;
-  border-radius: 4px;
+  border-radius: var(--kura-radius-sm);
   background: var(--sk-surface-sunken);
   border: 1px solid var(--sk-line);
   font-family: ui-monospace, Consolas, 'Courier New', monospace;
@@ -1934,37 +1832,6 @@ body {
 }
 
 /* 连接信息 / 命令台 / 安装三块共用的一列布局 */
-.kura-db-connect {
-  display: grid;
-  gap: 14px;
-}
-
-/* 数据库下拉：宽度收在 420px，别让一个名字把整行撑满（原来是 .kura-db-field 上的） */
-.kura-db-connect .sk-select-field {
-  max-width: 420px;
-}
-
-/* 端口输入 + 「自动挑一个」并排 */
-.kura-db-portrow {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
-  gap: 10px;
-}
-
-.kura-db-portrow > .sk-text-field {
-  max-width: 180px;
-}
-
-.kura-db-copies {
-  display: grid;
-  gap: 4px;
-  padding: 12px 14px;
-  border: 1px solid var(--sk-line);
-  border-radius: var(--sk-radius-control);
-  background: var(--sk-surface-sunken);
-}
-
 .kura-db-copy {
   display: flex;
   align-items: center;
@@ -1981,17 +1848,8 @@ body {
 
 .kura-db-copy__value {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   overflow-wrap: anywhere;
-}
-
-.kura-db-copies__foot {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  padding-top: 8px;
-  border-top: 1px solid var(--sk-line);
 }
 
 /* 名称列：名字一行、引擎与用户一行 */
@@ -2120,12 +1978,12 @@ body {
   text-overflow: ellipsis;
   white-space: nowrap;
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-redis-list__meta {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2133,7 +1991,7 @@ body {
 /* 预览行：缩进到 key 名的位置，小一号、淡一点 */
 .kura-redis-list__preview {
   margin: 0 0 2px 30px;
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -2168,7 +2026,7 @@ body {
 
 .kura-redis-value__key {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2178,7 +2036,7 @@ body {
   flex: 0 0 auto;
   padding: 1px 6px;
   border-radius: 999px;
-  font-size: 10px;
+  font-size: var(--kura-text-xs);
   font-weight: 600;
   letter-spacing: 0.02em;
   background: var(--sk-surface-sunken);
@@ -2218,14 +2076,14 @@ body {
   flex: 0 0 auto;
   min-width: 2.5em;
   text-align: right;
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
   font-variant-numeric: tabular-nums;
 }
 
 .kura-redis-elements code {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   overflow-wrap: anywhere;
 }
 
@@ -2233,13 +2091,13 @@ body {
 .kura-redis-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-redis-table th {
   text-align: left;
   font-weight: 600;
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
   padding: 4px 8px;
   border-bottom: 1px solid var(--sk-line);
@@ -2256,7 +2114,7 @@ body {
 
 .kura-redis-table td code {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-redis-table .is-num {
@@ -2282,7 +2140,7 @@ body {
 
 .kura-redis-stream__id {
   font-family: var(--kura-font-mono);
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
 }
 
@@ -2406,12 +2264,12 @@ body {
 
 .kura-rel-tree__table .kura-rel-tree__name {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-rel-tree__count {
   flex: 0 0 auto;
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   color: var(--sk-text-muted);
   font-variant-numeric: tabular-nums;
 }
@@ -2436,7 +2294,7 @@ body {
 
 .kura-rel__title {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   font-weight: 600;
   overflow-wrap: anywhere;
 }
@@ -2457,7 +2315,7 @@ body {
   border-radius: var(--sk-radius-control);
   background: none;
   font: inherit;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
   color: var(--sk-text-muted);
   cursor: pointer;
 }
@@ -2479,7 +2337,7 @@ body {
 .kura-rel-table {
   width: 100%;
   border-collapse: collapse;
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-rel-table th {
@@ -2501,7 +2359,7 @@ body {
 
 .kura-rel-table__type {
   display: block;
-  font-size: 10px;
+  font-size: var(--kura-text-xs);
   font-weight: 400;
   color: var(--sk-text-muted);
   font-family: var(--kura-font-mono);
@@ -2574,8 +2432,8 @@ body {
 
 .kura-rel-col__pk {
   padding: 0 4px;
-  border-radius: 3px;
-  font-size: 9px;
+  border-radius: var(--kura-radius-sm);
+  font-size: var(--kura-text-xs);
   font-weight: 700;
   letter-spacing: 0.03em;
   background: color-mix(in srgb, #f59e0b 22%, transparent);
@@ -2606,12 +2464,12 @@ body {
 .kura-rel__sqlfield > textarea,
 .kura-rel__sql input {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-sm);
 }
 
 .kura-rel__executed {
   font-family: var(--kura-font-mono);
-  font-size: 11px;
+  font-size: var(--kura-text-xs);
   opacity: 0.7;
   overflow-wrap: anywhere;
 }
@@ -2623,67 +2481,740 @@ body {
   gap: 16px;
 }
 
-.kura-docker-config__form {
-  display: grid;
-  gap: 6px;
-  max-width: 520px;
+/* ================= 设置卡片（Windows 11 SettingsCard / SettingsExpander） =================
+ * 一个设置一张卡：图标 + 标题 + 一行说明在左，控件靠右；卡片之间 4px 缝，组之间 24px。
+ * 内容单列、限宽，宽屏上不再把字段平铺成随窗口乱换行的网格。
+ * 见 src/renderer/settings-ui.tsx。
+ */
+.kura-settings-page {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  max-width: 960px;
+  padding-top: 16px;
 }
 
-/* 只读信息：两列网格，标签右对齐、值等宽 */
-.kura-docker-config__grid {
-  display: grid;
-  grid-template-columns: max-content minmax(0, 1fr);
-  gap: 6px 16px;
-  padding: 12px 14px;
+.kura-set-group__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 8px 2px;
+}
+
+.kura-set-group__head h2 {
+  margin: 0;
+  font-size: var(--kura-text-lg);
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.kura-set-group__stack {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.kura-set-card,
+.kura-set-expander {
   border: 1px solid var(--sk-line);
-  border-radius: var(--sk-radius-control);
-  background: var(--sk-surface-sunken);
+  border-radius: var(--kura-radius-md);
+  background: var(--sk-surface-raised);
 }
 
-.kura-docker-config__row {
-  display: contents;
+.kura-set-card {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 16px;
+  min-height: 64px;
+  padding: 12px 16px;
 }
 
-.kura-docker-config__label {
-  font-size: 12px;
-  color: var(--sk-text-muted);
-  white-space: nowrap;
+.kura-set-expander > .kura-set-card {
+  border: 0;
+  border-radius: var(--kura-radius-md);
+  background: transparent;
 }
 
-.kura-docker-config__value {
-  font-size: 12px;
+.kura-set-card__icon {
+  display: inline-flex;
+  flex: none;
+  width: 20px;
+  color: var(--sk-ink);
+  opacity: 0.85;
+}
+
+.kura-set-card__text {
+  flex: 1 1 260px;
   min-width: 0;
+}
+
+.kura-set-card__title {
+  font-size: var(--kura-text-md);
+  line-height: 1.45;
   overflow-wrap: anywhere;
 }
 
-.kura-docker-config__value.is-mono {
+.kura-set-card__desc {
+  margin-top: 2px;
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.kura-set-card__desc code,
+.kura-set-row code {
   font-family: var(--kura-font-mono);
+  font-size: var(--kura-text-sm);
 }
 
-/* 镜像加速器那一块 */
-.kura-docker-config__mirrors {
-  display: grid;
-  gap: 6px;
-  padding: 12px 14px;
-  border: 1px solid var(--sk-line);
-  border-radius: var(--sk-radius-control);
-}
-
-.kura-docker-config__mirrors-head {
+.kura-set-control {
   display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin-left: auto;
+  color: var(--sk-muted);
+  font-size: var(--kura-text-md);
 }
 
-.kura-docker-config__mirrorlist {
-  display: grid;
-  gap: 3px;
+/* 控件整行：落到标题下方，跟标题左对齐（有图标时让出图标那一格） */
+.kura-set-card--wide > .kura-set-control,
+.kura-set-row--wide > .kura-set-control {
+  flex-basis: 100%;
+  justify-content: flex-start;
+  margin-left: 0;
+}
+
+.kura-set-card--wide > .kura-set-card__icon ~ .kura-set-control {
+  padding-left: 36px;
+}
+
+/* ---- 卡片里的 Sakura 字段：标签已写在卡片左边，这里只留控件本体 ---- */
+.kura-set-control .sk-field-label,
+.kura-set-control .sk-text-field-label,
+.kura-set-control .sk-switch-copy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.kura-set-control .sk-select-field,
+.kura-set-control .sk-text-field {
+  display: block;
+  width: 220px;
+  gap: 0;
+}
+
+.kura-set-control .sk-text-field:has(input[data-size='short']),
+.kura-set-control .kura-set-short {
+  width: 112px;
+}
+
+.kura-set-card--wide .sk-text-field,
+.kura-set-row--wide .sk-text-field {
+  flex: 1;
+  width: auto;
+  min-width: 200px;
+}
+
+.kura-set-control .sk-select-trigger {
+  min-height: 32px;
+  padding: 5px 10px;
+  border-radius: var(--kura-radius-sm);
+}
+
+.kura-set-control .sk-text-field-control {
+  min-height: 32px;
+  border-radius: var(--kura-radius-sm);
+}
+
+.kura-set-control .sk-text-field-input {
+  min-height: 30px;
+  padding: 5px 10px;
+}
+
+.kura-set-control .sk-switch-field {
+  gap: 0;
+}
+
+/* ---- 可展开卡片 ---- */
+.kura-set-expander__toggle {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border: 0;
+  border-radius: var(--kura-radius-sm);
+  background: transparent;
+  color: var(--sk-muted);
+  cursor: pointer;
+}
+
+.kura-set-expander__toggle:hover {
+  background: var(--sk-surface-sunken);
+  color: var(--sk-ink);
+}
+
+.kura-set-expander__toggle:focus-visible {
+  outline: 2px solid var(--sk-accent);
+  outline-offset: 1px;
+}
+
+.kura-set-expander__toggle svg {
+  transition: transform var(--sk-fast) var(--sk-ease);
+}
+
+.kura-set-expander[data-open] .kura-set-expander__toggle svg {
+  transform: rotate(180deg);
+}
+
+.kura-set-expander__panel {
+  border-top: 1px solid var(--sk-line);
+  border-radius: 0 0 8px 8px;
+  background: var(--sk-surface-sunken);
+}
+
+.kura-set-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 16px;
+  min-height: 52px;
+  padding: 10px 16px 10px 52px;
+}
+
+.kura-set-row + .kura-set-row,
+.kura-set-row + .kura-set-footer,
+.kura-set-footer + .kura-set-row {
+  border-top: 1px solid var(--sk-line);
+}
+
+.kura-set-row--wide {
+  padding-top: 12px;
+  padding-bottom: 12px;
+}
+
+/* 无图标的卡片，子行也不缩进那么多 */
+.kura-set-expander[data-flat] .kura-set-row {
+  padding-left: 16px;
+}
+
+.kura-set-footer {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 10px 16px;
+}
+
+.kura-set-footer > .kura-set-footer__note {
+  margin-right: auto;
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+}
+
+/* 卡片里的路径列表：一行一条，删除按钮靠右 */
+.kura-set-list {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.kura-docker-config__mirrorlist code {
+.kura-set-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  min-height: 44px;
+  padding: 4px 10px 4px 52px;
+}
+
+.kura-set-list > li + li {
+  border-top: 1px solid var(--sk-line);
+}
+
+.kura-set-list code {
   font-family: var(--kura-font-mono);
-  font-size: 12px;
+  font-size: var(--kura-text-md);
+  overflow-wrap: anywhere;
+}
+
+.kura-set-list__empty {
+  color: var(--sk-muted);
+}
+
+/* 添加一条：输入框占满，按钮跟在后面 */
+.kura-set-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.kura-set-add .sk-text-field {
+  flex: 1;
+  width: auto;
+}
+
+/* 卡片里的状态与错误 */
+.kura-set-error {
+  margin: 0;
+  color: var(--sk-danger-text);
+  font-size: var(--kura-text-sm);
+  overflow-wrap: anywhere;
+}
+
+.kura-set-url {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.kura-set-url code {
+  color: var(--sk-accent-text);
+  font-family: var(--kura-font-mono);
+  font-size: var(--kura-text-md);
+}
+
+/* DirPicker 由「浏览…」按钮受控打开；FocusDialog 自带的触发器不需要露出来 */
+.kura-hidden-trigger {
+  display: none;
+}
+
+.kura-set-group__hint {
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+}
+
+.kura-set-meta {
+  margin: 4px 2px 0;
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 需要整体提交的一组设置（暴露范围）：组底部一条保存栏，有改动时用强调色提示 */
+.kura-set-savebar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  min-height: 52px;
+  padding: 8px 12px 8px 16px;
+  border: 1px solid var(--sk-line);
+  border-radius: var(--kura-radius-md);
+  background: var(--sk-surface-raised);
+  color: var(--sk-muted);
+  font-size: var(--kura-text-md);
+  transition: border-color var(--sk-fast), background var(--sk-fast);
+}
+
+.kura-set-savebar > span {
+  margin-right: auto;
+}
+
+.kura-set-savebar[data-dirty] {
+  border-color: color-mix(in srgb, var(--sk-accent) 45%, var(--sk-line));
+  background: color-mix(in srgb, var(--sk-accent) 6%, var(--sk-surface-raised));
+  color: var(--sk-ink);
+}
+
+/* 自检结果在卡片里另起一行 */
+.kura-set-card .kura-dav__probe {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* ---- 挂载页：展开卡片里的依赖列表，一项一行，跟设置子行同样的缩进和分隔线 ---- */
+.kura-set-expander .kura-reqs {
+  gap: 0;
+}
+
+.kura-set-expander .kura-req {
+  min-height: 52px;
+  padding: 10px 16px 10px 52px;
+  border-radius: 0;
+  background: transparent;
+}
+
+.kura-set-expander .kura-req + .kura-req,
+.kura-set-expander .kura-req__progress + .kura-req {
+  border-top: 1px solid var(--sk-line);
+}
+
+.kura-set-expander .kura-req strong {
+  font-weight: 500;
+}
+
+.kura-set-expander .kura-req p {
+  font-size: var(--kura-text-sm);
+}
+
+.kura-req__progress {
+  padding: 0 16px 12px 52px;
+}
+
+.kura-set-card .kura-module__mode {
+  display: block;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.kura-set-card .kura-form__hint {
+  flex-basis: 100%;
+}
+
+.kura-cache-doctor__body {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+}
+
+.kura-set-row--wide {
+  padding-left: 52px;
+}
+
+.kura-cache-doctor__summary {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.kura-cache-doctor__summary > div {
+  display: grid;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: var(--kura-radius-sm);
+  background: var(--sk-surface-raised);
+}
+
+.kura-cache-doctor__summary strong {
+  font-size: var(--kura-text-xl);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.kura-cache-doctor__summary span {
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+}
+
+.kura-cache-doctor__summary > div[data-warn] strong {
+  color: var(--sk-warning-text);
+}
+
+.kura-cache-doctor__confirm {
+  display: grid;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--sk-warning) 40%, var(--sk-line));
+  border-radius: var(--kura-radius-sm);
+  background: var(--sk-warning-soft);
+}
+
+.kura-cache-doctor__confirm p {
+  margin: 0;
+}
+
+/* 页面里一段连续的设置组（只为给测试和读屏一个外层容器），组间距照旧 */
+.kura-settings-page__part {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+/* ================= 页面骨架 =================
+ * 所有页面共用：页头 → 内容。内容区限宽、左对齐，宽屏上不再拉成一长条。
+ * 设置类（文件 › WebDAV、挂载、设置）用 --kura-content-narrow；列表类用 --kura-content-wide。
+ */
+.kura-main > .sk-page-transition > .sk-page-panel {
+  max-width: var(--kura-content-wide);
+}
+
+.kura-main[data-page='settings'] > .sk-page-transition > .sk-page-panel,
+.kura-main[data-page='modules'] > .sk-page-transition > .sk-page-panel {
+  max-width: var(--kura-content-narrow);
+}
+
+/* 页面里的标签页（MotionTabs）与内容之间留同一份间距 */
+.kura-main .sk-tabs-panel {
+  padding-top: var(--kura-space-2);
+}
+
+/* ---- 设置页 ---- */
+.kura-set-expander .kura-settings-connection {
+  padding: var(--kura-space-4);
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.kura-set-token {
+  font-family: var(--kura-font-mono);
+  font-size: var(--kura-text-sm);
+  color: var(--sk-ink);
+  letter-spacing: 0.02em;
+}
+
+.kura-set-command {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--kura-space-2);
+  width: 100%;
+}
+
+.kura-set-command pre {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  padding: var(--kura-space-2) var(--kura-space-3);
+  border: 1px solid var(--sk-line);
+  border-radius: var(--kura-radius-sm);
+  background: var(--sk-surface-raised);
+  color: var(--sk-ink);
+  font-family: var(--kura-font-mono);
+  font-size: var(--kura-text-sm);
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.kura-set-row .kura-changelog {
+  width: 100%;
+}
+
+.kura-settings-page > .sk-el-update-banner,
+.kura-set-group__stack > .sk-el-update-banner {
+  margin: 0;
+}
+
+/* ================= 全站统一：卡片、表格、输入控件 =================
+ * Sakura UI 默认圆角 12–20px、内边距 20px+，偏移动端；Kura 是桌面工具，
+ * 统一收到 Windows 11 的尺度：卡片 8px 圆角、控件 6px，表面一律 surface-raised + 1px 描边。
+ * 只在 .kura-main 里收，引导页、对话框保持库的原样。
+ */
+.kura-app {
+  --sk-radius-control: var(--kura-radius-sm);
+}
+
+.kura-main .sk-stat-card,
+.kura-main .kura-card,
+.kura-main .kura-service-list,
+.kura-main .kura-docker-project,
+.kura-main .kura-files__table,
+.kura-main .sk-table-scroll,
+.kura-main .kura-module__log {
+  border-radius: var(--kura-radius-md);
+  background: var(--sk-surface-raised);
+}
+
+.kura-main .sk-stat-card {
+  padding: var(--kura-space-4);
+}
+
+.kura-stats {
+  gap: var(--kura-space-2);
+  margin-bottom: var(--kura-space-5);
+}
+
+.kura-grid {
+  gap: var(--kura-space-2);
+}
+
+.kura-main .kura-card {
+  padding: var(--kura-space-3) var(--kura-space-4);
+}
+
+.kura-main .sk-table-toolbar {
+  margin-bottom: var(--kura-space-3);
+}
+
+.kura-main .sk-table-footer {
+  margin-top: var(--kura-space-3);
+  font-size: var(--kura-text-sm);
+}
+
+/* 输入控件：库默认 42–50px 高，桌面上偏大；与设置卡片里的一致 */
+.kura-main .sk-text-field-control,
+.kura-main .sk-select-trigger {
+  min-height: 34px;
+  border-radius: var(--kura-radius-sm);
+}
+
+.kura-main .sk-text-field-input {
+  min-height: 32px;
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.kura-main .sk-select-trigger {
+  padding-top: 6px;
+  padding-bottom: 6px;
+}
+
+.kura-main .sk-segmented {
+  border-radius: var(--kura-radius-md);
+  padding: 3px;
+}
+
+/* 区块标题（Section）与设置组标题同一档 */
+.kura-main .sk-section-title {
+  font-size: var(--kura-text-lg);
+  font-weight: 600;
+}
+
+.kura-main .sk-section + .sk-section {
+  margin-top: var(--kura-space-5);
+}
+
+.kura-main .sk-section-description {
+  margin-bottom: var(--kura-space-3);
+}
+
+/* 按钮：md 34px、sm 28px，圆角 6px（Windows 11 的 32/24 稍放大，给中文留余量） */
+.kura-app .sk-control-button {
+  min-height: 34px;
+  padding: 6px 14px;
+  border-radius: var(--kura-radius-sm);
+  font-weight: 560;
+}
+
+.kura-app .sk-control-button--sm {
+  min-height: 28px;
+  padding: 4px 10px;
+  border-radius: var(--kura-radius-sm);
+}
+
+/* 只有图标的按钮保持方形 */
+.kura-app .sk-control-button:has(.sk-control-button-icon):not(:has(.sk-control-button-label)) {
+  padding-inline: 6px;
+}
+
+/* 禁用的主按钮：库默认是 45% 透明的主色，看起来像坏掉的浅紫色块；
+   改成中性灰底，跟 Windows 的禁用按钮一样一眼看出是「现在不能点」 */
+.kura-app .sk-control-button:disabled:not(.sk-control-button--secondary):not(.sk-control-button--ghost) {
+  opacity: 1;
+  color: color-mix(in srgb, var(--sk-ink) 40%, transparent);
+  background: color-mix(in srgb, var(--sk-ink) 7%, var(--sk-surface-raised));
+}
+
+.kura-app .sk-segmented-option {
+  border-radius: var(--kura-radius-sm);
+}
+
+/* 切页残影：PageTransition 用 popLayout 交叉淡入，旧页在退场的 0.3 秒里和新页叠在同一块，
+   两页的文字重在一起，看着像渲染坏了（Docker、数据库、设置页截图里都拍到过）。
+   退场的那页（库会给它加 inert）直接藏掉，只保留新页的淡入。 */
+.kura-main .sk-page-panel[inert] {
+  visibility: hidden;
+}
+
+/* ---- 服务映射：工具条一行放下，卡片标题和状态同排 ---- */
+.kura-toolbar {
+  align-items: center;
+  gap: var(--kura-space-2);
+  margin-bottom: var(--kura-space-4);
+}
+
+.kura-toolbar__search {
+  max-width: 240px;
+}
+
+.kura-toolbar .sk-segmented-option-label,
+.kura-toolbar .sk-segmented-label {
+  font-size: var(--kura-text-md);
+}
+
+.kura-card__title {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--kura-space-2);
+}
+
+.kura-card__title h3 {
+  font-weight: 600;
+}
+
+.kura-main .kura-card__stats dt {
+  font-size: var(--kura-text-xs);
+}
+
+.kura-main .kura-card__stats dd {
+  font-size: var(--kura-text-md);
+  font-variant-numeric: tabular-nums;
+}
+
+/* 只读信息表：两列「名称 / 值」，放在一张卡片里 */
+.kura-set-card--info {
+  display: block;
+  padding: var(--kura-space-2) var(--kura-space-4);
+}
+
+.kura-set-info {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  column-gap: var(--kura-space-6);
+  margin: 0;
+}
+
+.kura-set-info__row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--kura-space-4);
+  min-height: 36px;
+  padding: var(--kura-space-2) 0;
+  border-bottom: 1px solid var(--sk-line);
+}
+
+.kura-set-info__row dt {
+  flex: none;
+  width: 72px;
+  color: var(--sk-muted);
+  font-size: var(--kura-text-sm);
+}
+
+.kura-set-info__row dd {
+  min-width: 0;
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
+.kura-set-info__row dd.is-mono {
+  font-family: var(--kura-font-mono);
+  font-size: var(--kura-text-sm);
+}
+
+/* 数据库 › 连接信息：复制行就是一行设置子行，用它的内边距与分隔线 */
+.kura-set-expander .kura-db-copy {
+  padding: 10px 16px 10px 52px;
+}
+
+.kura-set-expander .kura-db-copy > .kura-set-card__text {
+  display: grid;
+  gap: 2px;
+}
+
+.kura-set-expander .kura-db-copy + .kura-set-row,
+.kura-set-row + .kura-db-copy {
+  border-top: 1px solid var(--sk-line);
+}
+
+.kura-db-connect.kura-settings-page {
+  max-width: var(--kura-content-narrow);
+}
+
+/* 页头说明不限 72 个字宽：页面本身已经限宽，再收一次会让一句话在末尾折出一两个字 */
+.kura-page-header {
+  max-width: none;
 }
