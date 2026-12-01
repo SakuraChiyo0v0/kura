@@ -1135,6 +1135,19 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
       mcpSection && mcpSwitch && mcpUrlShown && mcpCommand.includes(ctx.mcp.url) && mcpCommand.includes(ctx.mcp.token) && mcpCommand.includes('claude mcp add'),
       `section=${mcpSection} switch=${mcpSwitch} url=${mcpUrlShown} cmd=${mcpCommand.slice(0, 80)}`,
     )
+    // MCP 端口输入框只收数字：过滤用的正则是 /\D/g，写丢反斜杠就会变成「删掉大写字母 D」，
+    // 敲进去的字母原样留在框里（0.13.1 修过一次）。这里真的往框里敲一次。
+    const portFiltered = await js<boolean>(`(() => {
+      const section = document.querySelector('[data-testid="mcp-section"]')
+      const input = [...(section?.querySelectorAll('input') ?? [])].find((i) => i.getAttribute('aria-label') === '端口')
+        ?? [...(section?.querySelectorAll('input') ?? [])].find((i) => i.type === 'number' || i.inputMode === 'numeric')
+      if (!input) return false
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set
+      setter.call(input, '12a3b')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      return input.value === '123'
+    })()`)
+    check('MCP 端口输入框只收数字（字母被过滤掉）', portFiltered, await js<string>(`[...document.querySelectorAll('[data-testid="mcp-section"] input')].map((i) => i.getAttribute('aria-label') + '=' + i.value).join(', ')`))
     await shot('v0.5-关于与更新.png')
 
     // ⑧ 布局：侧栏撑到窗口底（判据对视口，不对父容器）
