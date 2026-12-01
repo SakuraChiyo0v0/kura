@@ -97,7 +97,7 @@ export function McpSection({
                 value={portDraft}
                 inputMode="numeric"
                 disabled={busy}
-                onChange={(event) => setPortDraft(event.target.value.replace(/D/g, '').slice(0, 5))}
+                onChange={(event) => setPortDraft(event.target.value.replace(/\D/g, '').slice(0, 5))}
                 onBlur={() => {
                   const next = Number(portDraft)
                   if (Number.isInteger(next) && next >= 1 && next <= 65535) apply(enabled, next)

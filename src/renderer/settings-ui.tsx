@@ -81,7 +81,10 @@ interface SettingsExpanderProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ti
 
 export function SettingsExpander({ icon, title, description, control, defaultOpen = false, open: openProp, onOpenChange, children, className, ...rest }: SettingsExpanderProps) {
   const [openState, setOpenState] = useState(defaultOpen)
-  const open = openProp ?? openState
+  // 受控值只能"强制打开"，不能锁死箭头：调用方传 true 时强制展开，否则由用户点击决定。
+  // 曾经写成 openProp ?? openState，于是 open={cond}（永远是布尔值）把箭头变成死控件 ——
+  // 关掉开关后子项再也打不开，错误信息和保存按钮被折叠在里面，用户完全够不着。
+  const open = openProp === true || openState
   const setOpen = (next: boolean) => {
     setOpenState(next)
     onOpenChange?.(next)

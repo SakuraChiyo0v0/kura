@@ -794,7 +794,8 @@ function LanDavPanel() {
         </StatusBadge>
       }
     >
-      {/* 开关只改草稿：打开后要先填账号密码才能真正监听，所以和下面的字段一起保存 */}
+      {/* 开关只改草稿：打开后要先填账号密码才能真正监听，所以和下面的字段一起保存。
+          错误信息和保存按钮都在面板里，所以出错时也必须能展开，否则用户够不着。 */}
       <SettingsExpander
         icon={<Wifi {...icon} size={20} />}
         title="局域网共享"
@@ -806,7 +807,7 @@ function LanDavPanel() {
             onCheckedChange={(enabled) => setDraft({ ...draft, enabled, host: draft.host || status.addresses[0] || '' })}
           />
         }
-        open={draft.enabled || dirty}
+        open={draft.enabled || dirty || Boolean(status.lastError) || undefined}
       >
         {draft.enabled && (
           <>
