@@ -403,7 +403,7 @@ export function createMcpTools(deps: McpToolDeps): McpTool[] {
       name: 'kura_db_list',
       title: '数据库列表',
       description:
-        '列出 NAS 上 Docker 里的数据库（PostgreSQL / MySQL / MariaDB / Redis），含状态、连接参数与本机隧道地址。要操作某个数据库前先调这个拿名字。Kura 自己装的能改能删；"接管的"是已有容器，只能连不能删。',
+        '列出 NAS 上 Docker 里的数据库（PostgreSQL / MySQL / MariaDB / Redis），含状态、连接参数与本机隧道地址。要操作某个数据库前先调这个拿名字。Kura 自己装的能改能删；"接管的"是已有容器，只能连不能删。registered 为 false 的（接管的、还没登记）要先调 kura_db_adopt，否则隧道与表浏览都会被拒。',
       inputSchema: object({}),
       annotations: ro,
       handler: async () => {
@@ -452,6 +452,15 @@ export function createMcpTools(deps: McpToolDeps): McpTool[] {
         const result = await deps.databases.install(engine as never, str(args, 'name'), optionalStr(args, 'image'))
         return { ok: result.ok, name: result.name, engine: result.engine, output: result.output.slice(-4000) }
       },
+    },
+    {
+      name: 'kura_db_adopt',
+      title: '登记一个已有的数据库',
+      description:
+        '把 NAS 上已有的数据库容器登记进 Kura。接管的容器默认只展示、不进登记表，而隧道与 SQL 浏览的闸门认的就是登记表 —— 对一个没登记的库调 kura_db_schemas / 开隧道会报「还没有登记任何数据库」。调一次这个就打开了。只写一条登记记录，不动容器（不启停、不改 compose、不删任何东西）。',
+      inputSchema: object({ name: { type: 'string', description: '数据库名（kura_db_list 里的 name）' } }, ['name']),
+      annotations: { readOnlyHint: false, idempotentHint: false },
+      handler: async (args) => deps.databases.adopt(str(args, 'name')),
     },
     {
       name: 'kura_db_info',

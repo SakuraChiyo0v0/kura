@@ -160,6 +160,7 @@ export const kuraChannels = {
   dbTemplates: 'kura:db:templates',
   dbList: 'kura:db:list',
   dbInstall: 'kura:db:install',
+  dbAdopt: 'kura:db:adopt',
   dbDetail: 'kura:db:detail',
   dbInfo: 'kura:db:info',
   dbAction: 'kura:db:action',
@@ -573,6 +574,8 @@ export interface KuraBridge {
     /** 快捷安装：建项目、起容器、登记。可能几十秒 */
     /** 快捷安装。image 不填用模板默认的；填了必须是这个引擎的官方镜像。可能几十秒 */
     install(engine: DbEngine, name: string, image?: string): Promise<{ ok: boolean; name: string; engine: DbEngine; image: string; output: string; connection: { container: string; port: number; database: string; user: string } }>
+    /** 把接管的已有容器登记进登记表：只让 Kura 认识它，不动容器本身 */
+    adopt(name: string): Promise<{ ok: boolean; name: string }>
     detail(name: string): Promise<DatabaseView>
     /** 连接信息；includePassword 默认 false */
     info(name: string, includePassword?: boolean): Promise<DatabaseView & { password?: string }>

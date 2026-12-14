@@ -147,6 +147,7 @@ const kura: KuraBridge = {
     versions: (engine, registry) => invoke(ch.dbVersions, engine, registry),
     list: () => invoke(ch.dbList),
     install: (engine, name, image) => invoke(ch.dbInstall, engine, name, image),
+    adopt: (name) => invoke(ch.dbAdopt, name),
     detail: (name) => invoke(ch.dbDetail, name),
     info: (name, includePassword) => invoke(ch.dbInfo, name, includePassword),
     action: (name, action) => invoke(ch.dbAction, name, action),

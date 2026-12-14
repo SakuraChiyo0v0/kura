@@ -357,7 +357,8 @@ const dbState = {
   // 一个是 Kura 装的（managed），一个是接管的已有容器（端口 5444 那种非标准端口）
   databases: [
     { name: 'smoke-pg', engine: 'postgres', container: 'smoke-pg', state: 'running', status: 'Up 3 minutes (healthy)', health: 'healthy', port: 5432, hostPort: 0, database: 'smoke', username: 'smoke', managed: true, networked: true, dir: '/volume1/docker/smoke-pg' },
-    { name: 'sakura-pg', engine: 'postgres', container: 'sakura-pg', state: 'running', status: 'Up 5 hours', health: '', port: 5444, hostPort: 0, database: 'postgres', username: 'postgres', managed: false, networked: true, dir: '' },
+    // registered:false = 接管的、还没登记（界面上给「登记到 Kura」，登记前隧道与表浏览会被闸门拒）
+    { name: 'sakura-pg', engine: 'postgres', container: 'sakura-pg', state: 'running', status: 'Up 5 hours', health: '', port: 5444, hostPort: 0, database: 'postgres', username: 'postgres', managed: false, registered: false, networked: true, dir: '' },
     { name: 'smoke-redis', engine: 'redis', container: 'smoke-redis', state: 'running', status: 'Up 4 minutes', health: '', port: 6379, hostPort: 0, database: '', username: '', managed: true, networked: true, dir: '/volume1/docker/smoke-redis' },
   ],
   // 数据浏览（M2）：形状照 src/core/db-browse.ts。冒烟只验「界面能渲染出这些」，
@@ -429,6 +430,11 @@ function handleDb(req, res, body) {
     const db = dbState.databases.find((d) => d.name === name)
     if (!db) return json(404, { error: '没有这个数据库' })
     if (req.method === 'GET' && !m[2]) return json(200, db)
+    // 登记（形状照 server/src/db/handler.ts 的 adopt 分支）：只写一条登记记录、容器不动
+    if (m[2] === 'adopt' && req.method === 'POST') {
+      db.registered = true
+      return json(200, { ok: true, name })
+    }
     // ---- 数据浏览 ----
     const browsing = dbState.browse[name]
     if (m[2] === 'schemas') return json(200, browsing?.schemas ?? [])

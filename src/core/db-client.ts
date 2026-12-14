@@ -44,6 +44,11 @@ export interface DatabaseView {
   /** Kura 自己装的（能改能删）；false = 接管的已有容器 */
   managed: boolean
   dir: string
+  /**
+   * 在登记表里（Kura 装的，或用户在列表里显式登记过的接管容器）。
+   * 老镜像没有这个字段 —— 那时按「已登记」处理，别让界面凭空多出一个登记按钮。
+   */
+  registered?: boolean
   tunnel?: { active: number; total: number; bytesUp: number; bytesDown: number }
 }
 
@@ -183,6 +188,16 @@ export class DbClient {
 
   install(engine: DbEngine, name: string, image?: string): Promise<InstallResult> {
     return this.json<InstallResult>('POST', '/api/db/create', { engine, name, ...(image ? { image } : {}) }, 300_000)
+  }
+
+  /**
+   * 把接管的已有容器登记进登记表。
+   *
+   * 登记不碰容器本身（不停、不改 compose、不删），只是让 Kura「认识」它 ——
+   * 隧道的闸门认的就是这张登记表。
+   */
+  adopt(name: string): Promise<{ ok: boolean; name: string }> {
+    return this.json<{ ok: boolean; name: string }>('POST', `/api/db/${encodeURIComponent(name)}/adopt`)
   }
 
   /** 某个引擎有哪些版本可装。registry 是可选的镜像站点（国内网络通常只有这条路能通）。 */

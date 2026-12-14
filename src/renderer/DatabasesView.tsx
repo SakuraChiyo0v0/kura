@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Cable, CircleStop, Copy, Database, Ellipsis, KeyRound, Play, Plus, RefreshCw, RotateCcw, Server, Table2, Trash2 } from 'lucide-react'
+import { BookmarkPlus, Cable, CircleStop, Copy, Database, Ellipsis, KeyRound, Play, Plus, RefreshCw, RotateCcw, Server, Table2, Trash2 } from 'lucide-react'
 import {
   ActionMenu,
   Banner,
@@ -383,6 +383,25 @@ function DatabasesTab({
     }
   }
 
+  /**
+   * 把接管的已有容器登记进登记表。
+   *
+   * 隧道与服务端那道闸门认的是**登记表**，而接管是自动扫描、从不写盘的 —— 不登记就永远开不了隧道、
+   * 也读不到表（报的是「还没有登记任何数据库」）。所以这里必须有一处显式动作。
+   */
+  const adopt = async (db: DbView): Promise<void> => {
+    setBusy(`${db.name}:adopt`)
+    try {
+      await window.kura!.databases.adopt(db.name)
+      toast.notify({ title: '已登记', description: `${db.name} 现在能开隧道、看数据了；容器本身没动`, tone: 'success' })
+      await onRefresh()
+    } catch (caught) {
+      toast.notify({ title: '登记失败', description: (caught as Error).message, tone: 'error', duration: 0 })
+    } finally {
+      setBusy('')
+    }
+  }
+
   if (databases.length === 0) {
     return (
       <div className="kura-placeholder">
@@ -412,7 +431,7 @@ function DatabasesTab({
           </button>
           <span className="kura-form__note">
             {engineLabel[d.engine]} · {d.user || '—'}
-            {d.managed ? '' : ' · 接管的已有容器'}
+            {d.managed ? '' : d.registered === false ? ' · 接管的已有容器（未登记）' : ' · 接管的已有容器'}
           </span>
         </div>
       ),
@@ -465,6 +484,8 @@ function DatabasesTab({
           label={`${d.name} 的操作`}
           icon={<Ellipsis {...icon} />}
           items={[
+            // 「接管的已有容器」默认只在内存里出现；登记一次之后隧道才开得起来、表也读得到。
+            ...(d.registered === false ? [{ id: 'adopt', label: '登记到 Kura', icon: <BookmarkPlus {...icon} /> }] : []),
             { id: 'start', label: '启动', icon: <Play {...icon} />, disabled: d.state === 'running' },
             { id: 'restart', label: '重启', icon: <RotateCcw {...icon} />, disabled: d.state !== 'running' },
             { id: 'stop', label: '停止', icon: <CircleStop {...icon} />, disabled: d.state !== 'running' },
@@ -472,7 +493,8 @@ function DatabasesTab({
             { id: 'remove', label: '移除容器（保留数据）', icon: <Trash2 {...icon} />, tone: 'danger', disabled: !d.managed, separatorBefore: true },
           ]}
           onAction={(id) => {
-            if (id === 'remove') onRemove(d)
+            if (id === 'adopt') void adopt(d)
+            else if (id === 'remove') onRemove(d)
             else void act(d, id as 'start' | 'stop' | 'restart')
           }}
         />
@@ -559,7 +581,9 @@ function ConnectTab({
           />
         </SettingsCard>
 
-        {!tunnelAvailable ? <Banner tone="neutral" description="隧道只对 Kura 装过、或能认出引擎的数据库开放。先装一个，或从列表里挑一个。" /> : null}
+        {!tunnelAvailable ? (
+          <Banner tone="neutral" description="隧道只对登记过的数据库开放。接管的已有容器去「数据库」列表里点它的 ⋯ →「登记到 Kura」一次就行，容器本身不会被动。" />
+        ) : null}
 
         <SettingsExpander
           icon={<Cable {...big} />}

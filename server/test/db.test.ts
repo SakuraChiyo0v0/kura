@@ -302,6 +302,55 @@ describe('createDbHandler：HTTP 路由', () => {
     expect((r.body as { tunnelAvailable: boolean }).tunnelAvailable).toBe(false)
     await s.close()
   })
+  // B 方案（2026-12-14）：接管是自动扫描、从不写盘，而闸门只认「登记表非空」——
+  // 于是「一个 Kura 装的库都没有」的人永远打不开隧道，还被告知去「添加一个」。
+  // 修法是给接管一条显式登记的路；下面三条盯的就是它。
+  it('登记接管的容器：写进登记表、闸门打开，但容器仍算「接管的」', async () => {
+    docker.addContainer('sakura-pg', { image: 'postgres:18', ports: [{ PrivatePort: 5444, Type: 'tcp' }], env: ['POSTGRES_USER=astra', 'POSTGRES_DB=astra'] })
+    const s = await serve()
+
+    const before = await call(s.url, '/api/db/list')
+    expect((before.body as { tunnelAvailable: boolean }).tunnelAvailable).toBe(false)
+    const row = (before.body as { databases: Array<{ name: string; registered: boolean }> }).databases.find((d) => d.name === 'sakura-pg')!
+    expect(row.registered).toBe(false)
+
+    const adopted = await call(s.url, '/api/db/sakura-pg/adopt', { method: 'POST', write: true })
+    expect(adopted.status).toBe(200)
+
+    // 真的写盘了，而且记的是用户/库名（不然登记之后命令台还是会以 root 去连）
+    const saved = registry.find('sakura-pg')!
+    expect(saved.managed).toBe(false)
+    expect(saved.dir).toBe('')
+    expect(saved.user).toBe('astra')
+    expect(saved.database).toBe('astra')
+    expect(saved.port).toBe(5444)
+
+    const after = await call(s.url, '/api/db/list')
+    expect((after.body as { tunnelAvailable: boolean }).tunnelAvailable).toBe(true)
+    const afterRow = (after.body as { databases: Array<{ name: string; registered: boolean }> }).databases.find((d) => d.name === 'sakura-pg')!
+    expect(afterRow.registered).toBe(true)
+    await s.close()
+  })
+
+  it('重复登记回 409，登记不存在的库回 404', async () => {
+    docker.addContainer('sakura-pg', { image: 'postgres:18', ports: [{ PrivatePort: 5432, Type: 'tcp' }] })
+    registry.add({ name: 'sakura-pg', engine: 'postgres', container: 'sakura-pg', port: 5432, user: '', database: '', dir: '', managed: false, createdAt: '' })
+    const s = await serve()
+    const dup = await call(s.url, '/api/db/sakura-pg/adopt', { method: 'POST', write: true })
+    expect(dup.status).toBe(409)
+    const missing = await call(s.url, '/api/db/nope/adopt', { method: 'POST', write: true })
+    expect(missing.status).toBe(404)
+    await s.close()
+  })
+
+  it('登记是写操作：不带 x-kura-docker 头就被拒（不能靠一个 GET 顺手改登记表）', async () => {
+    docker.addContainer('sakura-pg', { image: 'postgres:18', ports: [{ PrivatePort: 5432, Type: 'tcp' }] })
+    const s = await serve()
+    const r = await call(s.url, '/api/db/sakura-pg/adopt', { method: 'POST' })
+    expect(r.status).toBe(403)
+    expect(registry.list()).toHaveLength(0)
+    await s.close()
+  })
 })
 
 describe('createDbHandler：隧道 upgrade', () => {

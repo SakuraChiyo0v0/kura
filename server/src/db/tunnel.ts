@@ -89,7 +89,7 @@ export class TunnelService {
   async targetOf(entry: DatabaseEntry, options: { assertRunning?: boolean } = {}): Promise<TunnelTarget> {
     // 闸门：没用过这功能的人，NAS 上零暴露面。在碰容器之前就拦掉 —— 也就不会发起任何网络调用。
     if (isEmpty(this.options.registry)) {
-      throw new DockerError(403, 'Kura 里还没有登记任何数据库：先在 Kura 的「数据库」页添加一个')
+      throw new DockerError(403, 'Kura 里还没有登记任何数据库：先在「数据库」页把要用的那个登记一下（接管的已有容器也要登记一次，登记不写盘上的东西、只让 Kura 认识它）')
     }
     if (!entry.container) throw new DockerError(400, '这条数据库没有容器名')
     // 校验层：容器必须真的存在；在跑（默认要求）

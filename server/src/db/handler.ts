@@ -33,6 +33,7 @@ import type { TunnelService } from './tunnel.js'
  *   POST   /api/db/create                    快捷安装 {engine, name}
  *   GET    /api/db/:name                     详情（状态，不含密码）
  *   POST   /api/db/:name/info                {includePassword} 取连接信息
+ *   POST   /api/db/:name/adopt               把接管的已有容器登记进来（闸门随之打开）
  *   DELETE /api/db/:name?volumes=0&files=0   删除（只对 Kura 装的）
  *   POST   /api/db/:name/{start,stop,restart}
  *   GET    /api/db/:name/keys                浏览（Redis：扫描 key）
@@ -116,9 +117,11 @@ interface DatabaseView {
   database: string
   managed: boolean
   dir: string
+  /** 在登记表里：Kura 自己装的，或用户显式登记过的接管容器 */
+  registered: boolean
 }
 
-function toView(entry: DatabaseEntry, raw: RawInspect | undefined): DatabaseView {
+function toView(entry: DatabaseEntry, raw: RawInspect | undefined, registered: boolean): DatabaseView {
   const health = raw?.State?.Health?.Status ?? ''
   return {
     name: entry.name,
@@ -132,6 +135,7 @@ function toView(entry: DatabaseEntry, raw: RawInspect | undefined): DatabaseView
     database: entry.database,
     managed: entry.managed,
     dir: entry.dir,
+    registered,
   }
 }
 
@@ -316,6 +320,7 @@ export function createDbHandler(options: DbHandlerOptions): {
 
       if (method === 'GET' && head === 'list') {
         const entries = await discoverDatabases(engine, registry)
+        const registeredNames = new Set(registry.list().map((e) => e.name))
         const stats = tunnel.stats()
         const databases: Array<DatabaseView & { tunnel?: (typeof stats)[string] }> = []
         for (const entry of entries) {
@@ -325,7 +330,10 @@ export function createDbHandler(options: DbHandlerOptions): {
           } catch {
             raw = undefined
           }
-          databases.push({ ...toView(fillConnection(entry, raw), raw), ...(stats[entry.name] ? { tunnel: stats[entry.name] } : {}) })
+          databases.push({
+            ...toView(fillConnection(entry, raw), raw, registeredNames.has(entry.name)),
+            ...(stats[entry.name] ? { tunnel: stats[entry.name] } : {}),
+          })
         }
         // installAvailable：项目目录真的按原路径挂进来了，快捷安装才可用。
         // 以前界面只在点了「安装」之后才从 409 里知道这件事，而且是白填一遍表单才发现。
@@ -348,13 +356,32 @@ export function createDbHandler(options: DbHandlerOptions): {
       if (!head) return json(res, 404, { error: 'not found' })
       const { entry, raw } = await lookup(head)
 
-      if (method === 'GET' && !verb) return json(res, 200, toView(entry, raw))
+      const isRegistered = Boolean(registry.find(entry.name))
+
+      if (method === 'GET' && !verb) return json(res, 200, toView(entry, raw, isRegistered))
 
       if (method === 'POST' && verb === 'info') {
         const text = await readBody(req).catch(() => '{}')
         const body = parseJson<{ includePassword?: unknown }>(text || '{}')
         const password = body.includePassword === true ? passwordOf(entry, raw) : ''
-        return json(res, 200, { ...toView(entry, raw), ...(password ? { password } : {}) })
+        return json(res, 200, { ...toView(entry, raw, isRegistered), ...(password ? { password } : {}) })
+      }
+
+      /**
+       * 把接管的已有容器**登记进登记表**。
+       *
+       * 为什么需要这个动作：闸门（tunnel.ts 的 targetOf）只认「登记表非空」，而接管是自动扫描出来的、
+       * 从不写盘 —— 于是「NAS 上的库都是别人起的、Kura 这边一个都没装过」的人永远打不开隧道，
+       * 报错却是「还没有登记任何数据库」，指向一个他做不到的动作。
+       * 加这一条之后，「登记」成为用户显式做过的动作，闸门语义保住；接管容器的记录仍然是
+       * managed=false —— Kura 照样不删它、不改它的 compose。
+       */
+      if (method === 'POST' && verb === 'adopt') {
+        if (isRegistered) throw new DockerError(409, '「' + entry.name + '」已经登记过了')
+        const filled = fillConnection(entry, raw)
+        registry.add({ ...filled, managed: false, dir: '', createdAt: new Date().toISOString() })
+        options.audit({ action: 'docker-db-adopt', detail: entry.name, exitCode: 0, ip: ipOf(req) })
+        return json(res, 200, { ok: true, name: entry.name })
       }
 
       if (method === 'POST' && (verb === 'start' || verb === 'stop' || verb === 'restart')) {

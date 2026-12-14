@@ -540,6 +540,12 @@ function registerKuraIpc(): void {
     await syncTunnels().catch(() => {})
     return result
   })
+  router.handle(ch.dbAdopt, async (_event, name: string) => {
+    const result = await databases.adopt(String(name))
+    // 登记完把隧道目录刷一遍：闸门开了之后「开隧道」才不是一句空话
+    await syncTunnels().catch(() => {})
+    return result
+  })
   router.handle(ch.dbDetail, (_event, name: string) => databases.detail(String(name)))
   router.handle(ch.dbInfo, (_event, name: string, includePassword?: boolean) => databases.info(String(name), includePassword === true))
   router.handle(ch.dbAction, async (_event, name: string, action: string) => {

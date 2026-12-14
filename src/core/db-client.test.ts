@@ -13,7 +13,13 @@ import { DbApiError, DbClient } from './db-client.js'
  * 冒烟里表现为「隧道连上了但一个字节都过不去」。
  */
 class FakeDbServer {
-  readonly server = http.createServer((_req, res) => {
+  /** 非 WS 的请求记一份：客户端的动词 / 路径 / 写头靠它验，不信自己写的路径 */
+  readonly requests: Array<{ method: string; path: string; write: string | undefined }> = []
+  /** 指定某条 HTTP 路径怎么回；不设就是 404（隧道用例不关心 HTTP） */
+  respond: ((req: http.IncomingMessage, res: http.ServerResponse) => void) | undefined
+  readonly server = http.createServer((req, res) => {
+    this.requests.push({ method: req.method ?? '', path: req.url ?? '', write: req.headers['x-kura-docker'] as string | undefined })
+    if (this.respond) return this.respond(req, res)
     res.statusCode = 404
     res.end()
   })
@@ -54,6 +60,28 @@ beforeEach(async () => {
 afterEach(() => fake.stop())
 
 const client = () => new DbClient(async () => fake.url)
+
+describe('DbClient.adopt', () => {
+  it('POST /api/db/<名字>/adopt，带写头，名字要编码', async () => {
+    fake.respond = (_req, res) => {
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ ok: true, name: 'sakura pg' }))
+    }
+    const result = await client().adopt('sakura pg')
+    expect(result).toEqual({ ok: true, name: 'sakura pg' })
+    expect(fake.requests.at(-1)).toMatchObject({ method: 'POST', path: '/api/db/sakura%20pg/adopt', write: '1' })
+  })
+
+  it('服务端拒绝时抛 DbApiError（403 的原话要能露给界面）', async () => {
+    fake.respond = (_req, res) => {
+      res.statusCode = 409
+      res.setHeader('content-type', 'application/json')
+      res.end(JSON.stringify({ error: '「pg」已经登记过了' }))
+    }
+    await expect(client().adopt('pg')).rejects.toThrow(/已经登记过了/)
+    await expect(client().adopt('pg')).rejects.toBeInstanceOf(DbApiError)
+  })
+})
 
 describe('DbClient.tunnel', () => {
   it('返回时已经是 OPEN（否则调用方一上来发的字节会被静默丢掉）', async () => {

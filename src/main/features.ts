@@ -578,6 +578,16 @@ export class DatabaseService {
     return this.client.install(engine, name, image)
   }
 
+  /**
+   * 把接管的已有容器登记进登记表。
+   *
+   * 隧道那道的闸门只认「登记表非空」，而接管是自动扫描、从不写盘的 —— 所以「一个 Kura 装的库都没有」
+   * 的人永远打不开隧道。登记就是那个显式动作；容器本身不动（不启停、不改 compose）。
+   */
+  adopt(name: string) {
+    return this.client.adopt(name)
+  }
+
   /** 某个引擎有哪些版本可装。registry 是可选的镜像站点。 */
   versions(engine: DbEngine, registry?: string) {
     return this.client.versions(engine, registry)

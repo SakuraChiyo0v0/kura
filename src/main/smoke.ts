@@ -927,6 +927,29 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
     const adopted = await js<string>(`document.querySelector('[data-testid="db-page"]')?.innerText.includes('5444') ? 'yes' : 'no'`)
     check('接管的已有数据库按容器实际端口显示', adopted === 'yes', `5444=${adopted}`)
 
+    // 接管的数据库默认是「未登记」；登记一次之后隧道与表浏览才开放（2026-12-14 加的这条动作）。
+    // 这一条走的是 渲染进程 → preload → IPC → DatabaseService → DbClient → kura-server 的整条真实链路，
+    // 单测只打到服务端，查不出通道没接上这类问题。
+    const adoptOpened = await js<boolean>(`(() => {
+      const trigger = document.querySelector('button[aria-label="sakura-pg 的操作"]')
+      trigger?.click()
+      return Boolean(trigger)
+    })()`)
+    const adoptClicked = adoptOpened
+      ? await waitFor(`(() => {
+          const item = [...document.querySelectorAll('.sk-action-menu-item')].find((el) => (el.textContent ?? '').includes('登记到 Kura'))
+          if (!item) return false
+          item.click()
+          return true
+        })()`, 5_000)
+      : false
+    await delay(600)
+    const adoptLabel = await js<string>(`(() => {
+      const row = [...document.querySelectorAll('[data-testid="db-page"] tbody tr')].find((tr) => (tr.innerText ?? '').includes('sakura-pg'))
+      return (row?.innerText ?? '').includes('未登记') ? '未登记' : '已登记'
+    })()`)
+    check('接管的数据库：菜单里能登记到 Kura，登记后「未登记」标记消失', adoptOpened && adoptClicked && adoptLabel === '已登记', `opened=${adoptOpened} clicked=${adoptClicked} label=${adoptLabel}`)
+
     // 点列表里的库名直接跳到它的连接信息。挑一个**当前没被选中**的（默认选中的是列表第一个 smoke-pg），
     // 这样才算真的换了目标；断言只要求选择器里出现了目标名，不写死「名字（引擎）」的拼法
     const nameClicked = await js<boolean>(`(() => {
