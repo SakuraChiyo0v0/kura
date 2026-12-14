@@ -365,18 +365,29 @@ function useAutoUpdate(): AutoUpdateState {
       .then((results) => {
         // 空结果有两种意思：真的一轮没变化，或者上一轮还在跑、这次被跳过了（服务端 returning []）
         // —— 拿状态里的 running 区分，别把「没跑成」说成「都是最新的」
-        return window.kura!.docker.autoUpdate().then((next) => {
-          setStatus(next)
-          if (next.running) {
+        // 自更新可能在第二个请求时重建服务端。保留已收到的结果，不能把重连当作更新失败。
+        return window.kura!.docker.autoUpdate().catch((error) => {
+          if (!results.length) throw error
+          return null
+        }).then((next) => {
+          if (next) setStatus(next)
+          if (!results.length && next?.running) {
             toast.notify({ title: '上一轮还在跑', description: '等它跑完再来（自动更新同一时间只跑一轮）', tone: 'info' })
             return
           }
-          const changed = results.filter((r) => r.ok)
-          const failed = results.filter((r) => !r.ok)
+          // 旧服务端的自更新 ok 只表示启动成功，无法证明新镜像已经运行。
+          const pending = results.find((r) => r.pending || (r.project === 'kura-server' && r.ok && r.pending === undefined))
+          const changed = results.filter((r) => r.ok && r !== pending)
+          const failed = results.filter((r) => !r.ok && !r.pending)
+          const summary = [
+            changed.length ? `更新了 ${changed.length} 个项目` : '',
+            pending ? 'Kura 自更新待确认' : '',
+            failed.length ? `${failed.length} 个项目更新失败` : '',
+          ].filter(Boolean)
           toast.notify({
-            title: changed.length ? `更新了 ${changed.length} 个项目` : '都是最新的',
-            description: failed.length ? `${failed.length} 个失败：${failed[0]!.project} · ${failed[0]!.reason}` : undefined,
-            tone: failed.length ? 'error' : 'success',
+            title: summary.join('，') || '都是最新的',
+            description: failed[0] ? failed[0].project + ' · ' + failed[0].reason : pending?.reason,
+            tone: failed.length ? 'error' : pending ? 'info' : 'success',
           })
         })
       })
@@ -520,8 +531,10 @@ function ProjectsTab({
                       disabled={Boolean(auto.busy)}
                       onCheckedChange={(on) => auto.toggle(p.name, on)}
                     />
-                    <span className="kura-form__note" title="Kura 更新自己：换新镜像后自己重建，终端会话会断一下">
-                      自己更新自己 · 不能在这里启停
+                    <span className="kura-form__note" title={auto.status?.selfUpdate?.reason || 'Kura 更新自己：换新镜像后自己重建，终端会话会断一下'}>
+                      {auto.status?.selfUpdate
+                        ? auto.status.selfUpdate.pending ? '自更新待确认' : auto.status.selfUpdate.ok ? '上次自更新已验证' : '上次自更新未完成'
+                        : '自己更新自己 · 不能在这里启停'}
                     </span>
                   </div>
                 ) : (

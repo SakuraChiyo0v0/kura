@@ -6,6 +6,7 @@ import { engineCliCandidates, type DbEngine } from '../../../src/core/db-types.j
 import type { AuditEntry } from '../shell/audit.js'
 import { checkUserRef, createStreamDemuxer, DockerError, type DockerEngine, type RawInspect } from '../docker/engine.js'
 import { runCompose, type ComposeAction } from '../docker/compose.js'
+import { ProjectLocks } from '../docker/locks.js'
 import type { ProjectFileStore } from '../docker/files.js'
 import { clientArgs, clientEnv, defaultNetwork, generatePassword, passwordEnvKey, readEnv, templates } from './templates.js'
 import { deriveConnection, discoverDatabases, readProjectEnv, type DatabaseEntry, type DatabaseRegistry } from './registry.js'
@@ -63,6 +64,7 @@ export interface DbHandlerOptions {
   files?: ProjectFileStore
   /** 测试注入 */
   compose?: typeof runCompose
+  locks?: ProjectLocks
   /**
    * 测试注入：换掉驱动层的 `net.connect`。
    *
@@ -145,6 +147,7 @@ export function createDbHandler(options: DbHandlerOptions): {
 } {
   const { registry, engine, tunnel } = options
   const compose = options.compose ?? runCompose
+  const locks = options.locks ?? new ProjectLocks()
   const log = options.log ?? (() => {})
   const wss = new WebSocketServer({ noServer: true, maxPayload: 4 * 1024 * 1024 })
   const connector = new DbConnector({ registry, engine, tunnel, log, ...(options.connect ? { connect: options.connect } : {}) })
@@ -349,7 +352,7 @@ export function createDbHandler(options: DbHandlerOptions): {
         // 没指定就用模板默认的；指定了必须是这个引擎自己的官方镜像（校验见 images.ts）
         const image = typeof body.image === 'string' && body.image.trim() ? body.image.trim() : template.image
         assertImageName(engineKind, image)
-        const result = await install(name, template, image, ipOf(req))
+        const result = await locks.run(name, () => install(name, template, image, ipOf(req)))
         return json(res, 200, result)
       }
 
@@ -394,7 +397,12 @@ export function createDbHandler(options: DbHandlerOptions): {
         if (!entry.managed) throw new DockerError(403, `「${entry.name}」不是 Kura 装的（接管的已有容器），不能在 Kura 里删`)
         const volumes = url.searchParams.get('volumes') === '1'
         const files = url.searchParams.get('files') === '1'
-        await remove(entry, { volumes, files })
+        try {
+          await locks.run(entry.name, () => remove(entry, { volumes, files }))
+        } catch (error) {
+          options.audit({ action: 'docker-db-remove', detail: entry.name + ' 移除未完成', exitCode: 1, ip: ipOf(req) })
+          throw error
+        }
         options.audit({ action: 'docker-db-remove', detail: `${entry.name}${volumes ? ' · 删卷' : ''}${files ? ' · 删文件' : ''}`, exitCode: 0, ip: ipOf(req) })
         return json(res, 200, { ok: true })
       }
@@ -564,12 +572,13 @@ export function createDbHandler(options: DbHandlerOptions): {
 
   /** 删除：先 down，成功了才按勾选删文件。卷与文件默认都保留。 */
   const remove = async (entry: DatabaseEntry, want: { volumes: boolean; files: boolean }): Promise<void> => {
-    if (entry.dir) {
-      const configFiles = [`${entry.dir}/docker-compose.yaml`]
-      const run = compose({ name: entry.name, dir: entry.dir, configFiles }, want.volumes ? 'down-volumes' : 'down')
-      await run.done
-      if (want.files && options.files) options.files.removeFiles(entry.dir, configFiles)
-    }
+    if (!entry.dir) throw new DockerError(409, '缺少数据库项目目录，已保留登记')
+    if (want.files && !options.files) throw new DockerError(409, '没有开项目文件管理')
+    const configFiles = [`${entry.dir}/docker-compose.yaml`]
+    const run = compose({ name: entry.name, dir: entry.dir, configFiles }, want.volumes ? 'down-volumes' : 'down')
+    const code = await run.done
+    if (code !== 0) throw new DockerError(500, `移除数据库失败（退出码 ${code}），已保留登记和配置，请检查容器状态`)
+    if (want.files) options.files!.removeFiles(entry.dir, configFiles)
     registry.remove(entry.name)
   }
 

@@ -144,12 +144,16 @@ export interface AutoUpdateStatus {
   /** 这一轮什么时候跑的（毫秒）；从没跑过是 0 */
   lastRunAt: number
   lastResult: AutoUpdateRunResult[]
+  /** 自更新会重建服务端，单独保留跨重启的最近结果。 */
+  selfUpdate?: AutoUpdateRunResult
   /** 现在有一轮正在跑。界面据此区分「跑完了没变化」和「还没跑完」 */
   running: boolean
 }
 
 export interface AutoUpdateRunResult {
   project: string
+  /** 已交给后台，尚未核实运行版本。此时 ok 为 false。 */
+  pending?: boolean
   /** 换掉的那些镜像 */
   images: string[]
   ok: boolean

@@ -731,11 +731,10 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
       8_000,
     )
     await js(`document.querySelector('[data-testid="auto-run"]')?.click()`)
-    // 判据只认 toast 标题：「更新了 N 个项目」。
-    // 项目名不在 toast 里 —— 成功时 description 是空的，失败时才写「N 个失败：<项目> · <原因>」。
-    // 早先这里要求同时出现 openlist，那条断言从一开始就不可能通过。
+    // openlist 已完成，自更新仅启动。检查提示及项目行，不能把两者都算成成功。
     const autoToast = await waitFor(
-      `[...document.querySelectorAll('.sk-toast-root')].some(t => t.textContent.includes('更新了 1 个项目'))`,
+      `[...document.querySelectorAll('.sk-toast-root')].some(t => t.textContent.includes('更新了 1 个项目，Kura 自更新待确认')) &&
+       document.querySelector('[data-project="kura-server"]')?.textContent.includes('自更新待确认')`,
       10_000,
     )
     check(

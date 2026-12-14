@@ -1,3 +1,4 @@
+import { SelfCheck } from './selfcheck.js'
 import { readJson, writeJsonAtomic } from '../../../src/core/store.js'
 import type { AutoUpdateRunResult, AutoUpdateStatus } from '../../../src/core/docker-types.js'
 import type { DockerEngine } from './engine.js'
@@ -66,6 +67,7 @@ export interface AutoUpdateOptions {
 
 /** 当前正在更新、不让第二轮插进来的项目。 */
 export class AutoUpdate {
+  private readonly selfCheck: SelfCheck
   private projects: Set<string>
   private lastRunAt = 0
   private lastResult: AutoUpdateRunResult[] = []
@@ -85,6 +87,11 @@ export class AutoUpdate {
     this.selfUpdate = options.selfUpdate ?? runSelfUpdate
     this.locks = options.locks ?? new ProjectLocks()
     this.log = options.log ?? (() => {})
+    this.selfCheck = new SelfCheck(options.engine, options.file && options.file + '.self.json', (result) => {
+      this.lastResult = [...this.lastResult.filter((r) => r.project !== result.project), result]
+      this.lastRunAt = result.at
+      this.options.onResult?.(result)
+    }, this.log)
     const doc = options.file ? readJson<AutoUpdateFile>(options.file) : undefined
     // 读到了就用文件里的（哪怕空数组 —— 用户全关了就是这个意思）；读不到才是默认（Kura 自己开着）
     this.projects = new Set(
@@ -93,7 +100,7 @@ export class AutoUpdate {
   }
 
   status(): AutoUpdateStatus {
-    return { projects: [...this.projects].sort(), lastRunAt: this.lastRunAt, lastResult: [...this.lastResult], running: this.running }
+    return { selfUpdate: this.selfCheck.result, projects: [...this.projects].sort(), lastRunAt: this.lastRunAt, lastResult: [...this.lastResult], running: this.running }
   }
 
   isOn(name: string): boolean {
@@ -121,12 +128,14 @@ export class AutoUpdate {
   /** 起调度：跟 watchdog 一个套路（重入保护 + unref，不让它拖住进程退出）。 */
   start(): () => void {
     if (this.timer || this.intervalMs <= 0) return () => {}
+    this.selfCheck.start()
     this.timer = setInterval(() => void this.tick(), this.intervalMs)
     this.timer.unref?.()
     return () => this.stop()
   }
 
   stop(): void {
+    this.selfCheck.stop()
     if (this.timer) clearInterval(this.timer)
     this.timer = undefined
   }
@@ -142,6 +151,11 @@ export class AutoUpdate {
       for (const name of names) {
         // 每个项目自己兜住错误：一个项目出问题不该让同一轮里其余项目都不跑
         try {
+          if (name === selfProject && this.selfCheck.result?.pending) {
+            await this.selfCheck.verify()
+            results.push(this.selfCheck.result!)
+            continue
+          }
           const result = await this.updateProject(name)
           if (result) results.push(result)
         } catch (error) {
@@ -177,7 +191,9 @@ export class AutoUpdate {
       return { project: name, images: [], ok: false, reason: `这个项目不在项目目录里，Kura 动不了它（${project.dir}）`, at }
     }
 
-    const images = await this.projectImages(name)
+    const members = await this.projectImages(name)
+    const images = [...new Set(members.map((m) => m.image).filter(Boolean))].sort()
+    const digests = new Map<string, string>()
     if (images.length === 0) return undefined
 
     const changed: string[] = []
@@ -185,10 +201,11 @@ export class AutoUpdate {
     for (const image of images) {
       try {
         const check = await this.options.service.checkUpdate(image)
+        if (check.remote && check.status !== 'unknown') digests.set(image, check.remote)
         if (check.status === 'update') changed.push(image)
         else if (check.status === 'unknown') unknown.push(`${image}（${check.reason}）`)
       } catch {
-        // checkUpdate 自己就不抛（失败标 unknown）；这里兜底，一个镜像问不到不该中断其余
+        unknown.push(image)
       }
     }
     if (changed.length === 0) {
@@ -201,16 +218,21 @@ export class AutoUpdate {
     }
 
     this.log('自动更新：发现新版本', { 项目: name, 镜像: changed })
-    const output = isSelf ? await this.runSelf(name, project, images) : await this.runCompose(name, project)
-    const result: AutoUpdateRunResult = {
-      project: name,
-      images: changed,
-      ok: output.ok,
-      reason: output.ok ? '' : output.reason,
-      at,
+    const targets = members.map((m) => ({ name: m.name, digest: digests.get(m.image) ?? '' }))
+    if (isSelf && targets.some((t) => !t.name || !t.digest)) {
+      return { project: name, images: changed, ok: false, reason: '无法确认所有自更新容器的目标版本', at }
     }
+    const output: { ok: boolean; reason: string; helper?: string } = isSelf
+      ? await this.runSelf(name, project, images)
+      : await this.runCompose(name, project)
+    const helper = output.helper
+    const result: AutoUpdateRunResult = {
+      project: name, images: changed, ok: output.ok, reason: output.reason, at: Date.now(),
+      ...(helper ? { pending: true } : {}),
+    }
+    if (isSelf) this.selfCheck.record(result, helper, targets)
     this.options.onResult?.(result)
-    this.log('自动更新：完成', { 项目: name, 镜像: changed, 成功: output.ok, 原因: result.reason || undefined })
+    this.log(helper ? '自更新：等待核验' : '自动更新：完成', { 项目: name, 镜像: changed, 原因: result.reason || undefined })
     return result
   }
 
@@ -219,9 +241,9 @@ export class AutoUpdate {
    *
    * 注意这里**拿不到最终结果** —— `docker run -d` 一返回，兄弟容器才刚起来，几秒后它才会
    * 把 kura-server 停掉重建，那时候本进程已经没了。所以这个返回值只表示「兄弟容器起来了没有」，
-   * 不是「更新成功了没有」。真正成不成，看下一轮 Kura 起来后的镜像 digest。
+   * 不是「更新成功了没有」。由 SelfCheck 在重建前后核对运行实例。
    */
-  private async runSelf(name: string, project: { dir: string; configFiles: string[] }, images: string[]): Promise<{ ok: boolean; reason: string }> {
+  private async runSelf(name: string, project: { dir: string; configFiles: string[] }, images: string[]): Promise<{ ok: false; reason: string; helper?: string }> {
     const configured = this.options.self
     if (!configured) return { ok: false, reason: '没配自更新要用的信息（docker.sock），更新不了自己' }
     // 允许给一个 getter：socket 的宿主路径要等探到了才知道（见 socket.ts 顶部）
@@ -254,11 +276,11 @@ export class AutoUpdate {
       return { ok: false, reason: `起不了更新用的容器：${lines.at(-1) ?? `退出码 ${code}`}` }
     }
     this.log('自更新：兄弟容器已起', { 容器: run.container })
-    return { ok: true, reason: '' }
+    return { ok: false, helper: run.container, reason: '自更新已启动，等待核对运行版本和健康状态' }
   }
 
   /**
-   * 项目里容器用到的镜像，去重。
+   * 保留每个容器与镜像的对应关系，查询仓库时再去重。
    *
    * 容器的 `Image` 字段**不保证**是标签：compose 重建过一次之后，有的容器会记成
    * `sha256:<id>`（实测 kura-shell 就是这样）。按 ID 问仓库永远问不到，于是整个项目被判定成
@@ -266,18 +288,18 @@ export class AutoUpdate {
    * 这里把 ID 换回镜像表里的一个标签；换不回来（悬空镜像）就**跳过**：
    * 它没有可比的东西，不该拖累项目里其它镜像的更新判断。
    */
-  private async projectImages(name: string): Promise<string[]> {
+  private async projectImages(name: string): Promise<Array<{ name: string; image: string }>> {
     const raw = await this.options.engine.listContainers()
-    const refs = new Set<string>()
+    const members: Array<{ name: string; image: string }> = []
     for (const c of raw) {
       // 自己的容器可能没有 compose 项目标签（`docker run` 起的那种），按容器名认
       // —— 与 DockerService.projectsFrom 认自己的口径保持一致
       const isSelfContainer = name === selfProject && (c.Names ?? []).some((n) => n.replace(/^\//, '') === selfProject)
       if (!isSelfContainer && c.Labels?.['com.docker.compose.project'] !== name) continue
-      if (c.Image) refs.add(c.Image)
+      members.push({ name: c.Names?.[0]?.replace(/^\//, '') ?? '', image: c.Image })
     }
 
-    const idLike = [...refs].filter((ref) => /^sha256:/.test(ref) || /^[0-9a-f]{64}$/.test(ref))
+    const idLike = members.filter(({ image: ref }) => /^sha256:/.test(ref) || /^[0-9a-f]{64}$/.test(ref))
     if (idLike.length > 0) {
       const tagsById = new Map<string, string[]>()
       try {
@@ -289,16 +311,16 @@ export class AutoUpdate {
         // 读不到镜像表：保留原样，让 checkUpdate 照旧标 unknown —— 不猜
         this.log('自动更新：读不到镜像表', { err: (error as Error).message })
       }
-      for (const ref of idLike) {
-        refs.delete(ref)
+      for (const member of idLike) {
+        const ref = member.image
         const id = ref.startsWith('sha256:') ? ref : `sha256:${ref}`
         const tags = tagsById.get(id)
-        if (tags && tags[0]) refs.add(tags[0])
+        member.image = tags?.[0] ?? ''
       }
     }
 
     // 一个容器都没起过的项目（刚建、还没 up）没有镜像可比，跳过
-    return [...refs].sort()
+    return members
   }
 
   /** pull + up -d。先拉再起 —— 拉失败就不该动在跑的那些。 */

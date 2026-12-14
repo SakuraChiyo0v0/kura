@@ -187,7 +187,7 @@ async function serve(): Promise<void> {
       // 的时候用户点「重启」，两边会同时动同一个项目的容器（见 locks.ts）。
       const locks = new ProjectLocks()
       // 按项目的自动更新：跑在**这个已经常驻的进程**里，不多一个容器、不多一份配置
-      // （见 autoupdate.ts 顶部）。它只管别人的项目，kura-server 自己仍然由 watchtower 更新。
+      // （见 autoupdate.ts 顶部）。自更新需要跨进程核对结果。
       const autoupdate = new AutoUpdate({
         engine,
         service,
@@ -200,7 +200,7 @@ async function serve(): Promise<void> {
         //
         // 惰性取：启动那一刻可能还没探到 socket（见 socket.ts 顶部），但这不影响现在就装配好。
         self: () => ({ socketPath: sockets.require().hostPath }),
-        onResult: (r) => auditSink({ action: 'docker-auto-update', detail: `${r.project}：${r.ok ? `更新了 ${r.images.join('、')}` : r.reason}`, exitCode: r.ok ? 0 : 1 }),
+        onResult: (r) => auditSink({ action: 'docker-auto-update', detail: `${r.project}：${r.ok ? `更新了 ${r.images.join('、')}` : r.reason}`, ...(r.pending ? {} : { exitCode: r.ok ? 0 : 1 }) }),
         log,
       })
       const handler = createDockerHandler({
@@ -219,7 +219,7 @@ async function serve(): Promise<void> {
       // 多一个 `db` 就是凭空多一个 127.0.0.1 端口、还可能撞端口。见 server/src/db/handler.ts 顶部。
       const dbRegistry = new DatabaseRegistry(join(state, 'databases.json'))
       const tunnel = new TunnelService({ registry: dbRegistry, engine, log })
-      const dbHandler = createDbHandler({ registry: dbRegistry, engine, tunnel, audit: auditSink, projectRoot, files, log })
+      const dbHandler = createDbHandler({ registry: dbRegistry, engine, tunnel, audit: auditSink, projectRoot, files, locks, log })
 
       // 调度随进程起；serve() 退出时跟着停（stop() 里调）
       const stopAuto = autoupdate.start()

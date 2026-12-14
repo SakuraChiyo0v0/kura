@@ -1,11 +1,12 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { AutoUpdate, type AutoUpdateOptions } from '../src/docker/autoupdate.js'
 import type { ComposeAction, ComposeRun, ComposeTarget } from '../src/docker/compose.js'
 import { DockerEngine } from '../src/docker/engine.js'
 import { selfUpdateArgs } from '../src/docker/selfupdate.js'
+import { SelfCheck } from '../src/docker/selfcheck.js'
 import { ProjectLocks } from '../src/docker/locks.js'
 import { DockerService } from '../src/docker/service.js'
 import { FakeDocker } from './fake-docker.js'
@@ -151,7 +152,81 @@ describe('自动更新的开关', () => {
     expect(composeCalls).toEqual([])
     // 目录来自容器自己的 compose 标签，不是从这里传下去的默认值
     expect(calls).toEqual([expect.objectContaining({ name: 'kura-server', image: 'ghcr.io/x/kura-server:latest', dir: '/volume1/docker/kura-server' })])
-    expect(results).toEqual([expect.objectContaining({ project: 'kura-server', ok: true })])
+    expect(results).toEqual([expect.objectContaining({ project: 'kura-server', ok: false, pending: true })])
+  })
+
+  it('重启后核对所有运行镜像，不能把已拉取或其中一个容器就绪算作更新完成', async () => {
+    const image = 'ghcr.io/x/kura-server:latest'
+    const server = docker.addContainer('kura-server', { project: 'kura-server', image })
+    const shell = docker.addContainer('kura-shell', { project: 'kura-server', image })
+    registerImage(image)
+    const launch = vi.fn(fakeSelfUpdate([]))
+    const onResult = vi.fn()
+    const options = { self: { socketPath: '/var/run/docker.sock' }, selfUpdate: launch, onResult }
+    const auto = make(options)
+    auto.set('kura-server', true)
+    await auto.tick()
+    expect(onResult).toHaveBeenCalledWith(expect.objectContaining({ pending: true, ok: false }))
+    const restarted = load(options)
+    expect(restarted.status().selfUpdate?.pending).toBe(true)
+    docker.images.push({ Id: 'sha256:target', RepoTags: [], Size: 12, Created: 1 })
+    docker.repoDigests.set('sha256:target', ['ghcr.io/x/kura-server@sha256:new'])
+    server.ImageID = 'sha256:target'
+    expect((await restarted.tick())[0]).toMatchObject({ pending: true, ok: false })
+    shell.ImageID = 'sha256:target'
+    shell.State = 'exited'
+    expect((await restarted.tick())[0]?.pending).toBe(true)
+    shell.State = 'running'
+    expect((await restarted.tick())[0]).toMatchObject({ pending: false, ok: true })
+    expect(load().status().selfUpdate?.ok).toBe(true)
+    expect(launch).toHaveBeenCalledTimes(1)
+    expect(onResult).toHaveBeenCalledTimes(2)
+  })
+
+  it('健康检查仍在启动时不报成功，超时只记一次未确认', async () => {
+    const engine = new DockerEngine({ socketPath: docker.socketPath })
+    const c = docker.addContainer('kura-server')
+    const raw = await engine.inspectContainer(c.Id)
+    raw.State.Health = { Status: 'starting' }
+    vi.spyOn(engine, 'inspectContainer').mockResolvedValue(raw)
+    vi.spyOn(engine, 'inspectImage').mockResolvedValue({ Id: c.ImageID!, RepoDigests: ['repo@sha256:new'] })
+    const finish = vi.fn()
+    const check = new SelfCheck(engine, undefined, finish, vi.fn())
+    check.record({ project: 'kura-server', at: 100, ok: false, pending: true, images: ['repo'], reason: '' },
+      'helper', [{ name: 'kura-server', digest: 'sha256:new' }])
+    await check.verify(110)
+    expect(finish).not.toHaveBeenCalled()
+    await check.verify(600_100)
+    await check.verify(610_100)
+    expect(finish).toHaveBeenCalledTimes(1)
+    expect(check.result).toMatchObject({ pending: false, ok: false, reason: expect.stringContaining('尚未就绪') })
+  })
+
+  it('重启自动恢复核验，辅助容器退出前不报成功，不需要用户再点一次', async () => {
+    const engine = new DockerEngine({ socketPath: docker.socketPath })
+    const c = docker.addContainer('kura-server')
+    const helper = docker.addContainer('helper')
+    const raw = await engine.inspectContainer(c.Id)
+    vi.spyOn(engine, 'listContainers').mockResolvedValueOnce([c, helper]).mockResolvedValue([c])
+    vi.spyOn(engine, 'inspectContainer').mockResolvedValue(raw)
+    vi.spyOn(engine, 'inspectImage').mockResolvedValue({ Id: c.ImageID!, RepoDigests: ['repo@sha256:new'] })
+    const finish = vi.fn()
+    const check = new SelfCheck(engine, file, finish, vi.fn())
+    check.record({ project: 'kura-server', at: Date.now(), ok: false, pending: true, images: ['repo'], reason: '' },
+      'helper', [{ name: 'kura-server', digest: 'sha256:new' }])
+    const recovered = new SelfCheck(engine, file, finish, vi.fn())
+    vi.useFakeTimers()
+    try {
+      recovered.start()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(finish).not.toHaveBeenCalled()
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(finish).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ pending: false, ok: true }))
+      expect(vi.getTimerCount()).toBe(0)
+    } finally {
+      recovered.stop()
+      vi.useRealTimers()
+    }
   })
 
   it('更新自己：目录跟着容器标签走（换目录部署不用再配 KURA_SELF_DIR）', async () => {

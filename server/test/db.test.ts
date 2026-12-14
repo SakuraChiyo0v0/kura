@@ -202,7 +202,7 @@ async function wsPair(): Promise<{ client: WebSocket; server: WebSocket; wsServe
 }
 
 describe('createDbHandler：HTTP 路由', () => {
-  function serve(): Promise<{ url: string; close: () => Promise<void> }> {
+  function serve(compose = fakeCompose): Promise<{ url: string; close: () => Promise<void> }> {
     const files = new ProjectFileStore(root, okValidator)
     const handler = createDbHandler({
       registry,
@@ -211,7 +211,7 @@ describe('createDbHandler：HTTP 路由', () => {
       audit: () => {},
       projectRoot: root,
       files,
-      compose: fakeCompose,
+      compose,
     })
     const server = http.createServer((req, res) => void handler.handle(req, res))
     return new Promise((resolve) => {
@@ -283,6 +283,43 @@ describe('createDbHandler：HTTP 路由', () => {
     const withPw = await call(s.url, '/api/db/pg/info', { method: 'POST', write: true, body: { includePassword: true } })
     expect((withPw.body as { password: string }).password).toBe('topsecret')
     await s.close()
+  })
+
+  it.each([['down', 1], ['down-volumes', -1]] as const)('%s 失败时保留登记、配置和凭据', async (action, code) => {
+    const s = await serve((target, verb) => ({
+      ...fakeCompose(target, verb), done: Promise.resolve(verb === 'up' ? 0 : code),
+    }))
+    try {
+      const created = await call(s.url, '/api/db/create', { method: 'POST', write: true, body: { engine: 'postgres', name: 'mypg' } })
+      expect(created.status).toBe(200)
+      const entry = registry.find('mypg')!
+      docker.addContainer(entry.container, { image: 'postgres:17' })
+      const env = readFileSync(`${root}/mypg/.env`, 'utf8')
+      const config = readFileSync(`${root}/mypg/docker-compose.yaml`, 'utf8')
+      const result = await call(s.url, `/api/db/mypg?files=1&volumes=${action === 'down' ? 0 : 1}`, { method: 'DELETE', write: true })
+      expect(composeRuns.at(-1)?.action).toBe(action)
+      expect(result.status).toBe(500)
+      expect((result.body as { error: string }).error).toContain('退出码 ' + code)
+      expect(registry.find('mypg')).toEqual(entry)
+      expect(readFileSync(`${root}/mypg/.env`, 'utf8')).toBe(env)
+      expect(readFileSync(`${root}/mypg/docker-compose.yaml`, 'utf8')).toBe(config)
+    } finally {
+      await s.close()
+    }
+  })
+
+  it('移除成功才注销，默认保留配置', async () => {
+    const s = await serve()
+    try {
+      await call(s.url, '/api/db/create', { method: 'POST', write: true, body: { engine: 'postgres', name: 'mypg' } })
+      docker.addContainer('mypg', { image: 'postgres:17' })
+      expect((await call(s.url, '/api/db/mypg', { method: 'DELETE', write: true })).status).toBe(200)
+      expect(composeRuns.map((c) => c.action)).toEqual(['up', 'down'])
+      expect(registry.find('mypg')).toBeUndefined()
+      expect(readFileSync(`${root}/mypg/docker-compose.yaml`, 'utf8')).toContain('services:')
+    } finally {
+      await s.close()
+    }
   })
 
   it('接管的数据库不给删（不是 Kura 装的）', async () => {

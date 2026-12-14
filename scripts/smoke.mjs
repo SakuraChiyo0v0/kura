@@ -237,9 +237,13 @@ function handleDocker(req, res, body) {
     const results = dockerState.auto.projects
       .filter((n) => dockerState.containers.some((c) => c.project === n && c.image.startsWith('openlistteam/')))
       .map((n) => ({ project: n, images: ['openlistteam/openlist:latest'], ok: true, reason: '', at: Date.now() }))
+    if (dockerState.auto.projects.includes('kura-server')) {
+      dockerState.auto.selfUpdate = { project: 'kura-server', images: ['kura-server:latest'], ok: false, pending: true, reason: '等待核验', at: Date.now() }
+      results.push(dockerState.auto.selfUpdate)
+    }
     dockerState.auto.lastRunAt = Date.now()
     dockerState.auto.lastResult = results
-    for (const r of results) dockerState.activity.push({ at: new Date().toISOString(), action: 'docker-auto-update', detail: `${r.project}：更新了 ${r.images.join('、')}`, exitCode: 0 })
+    for (const r of results.filter((r) => r.ok)) dockerState.activity.push({ at: new Date().toISOString(), action: 'docker-auto-update', detail: `${r.project}：更新了 ${r.images.join('、')}`, exitCode: 0 })
     return json(200, results)
   }
   if (url.pathname === '/api/projects/openlist/files') {
