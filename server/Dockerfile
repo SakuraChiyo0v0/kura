@@ -38,17 +38,19 @@ RUN node server/build.mjs
 FROM node:24-alpine
 # rclone 要用 `-L` 跟随符号链接；kura-shell 要 nsenter / bash 进宿主
 # docker-cli + compose：容器管理执行 `docker compose`（经挂进来的 docker.sock）。
-# 锁到**上游版本**、不锁打包修订号：`~29.9` 而不是 `=29.9.2-r0`。
+# 锁到**上游版本**、不锁打包修订号：`~29.10` 而不是 `=29.10.2-r0`。
 #
-# 踩过的坑（两次，机制一样）：钉死到具体版本，Alpine 一重打包或上游一升版本，构建就挂，
+# 踩过的坑（三次，机制一样）：钉死到具体版本，Alpine 一重打包或上游一升版本，构建就挂，
 # 报的是 "unable to select packages"，看着像版本冲突、实际只是版本不存在了。
 #   · 2026-10-22：`=29.8.2-r0` 因 Alpine 重打包（r0→r1）挂掉 → 改成 `~29.8`
 #   · 2026-10-26：`~29.8` 因上游升到 29.9.2 挂掉 → 跟到 `~29.9`（compose 5.1→5.6）
+#   · 2026-12-14：`~29.9` / `~5.6` 因上游升到 29.10.2 / 5.8.1 挂掉 → 跟到 `~29.10` / `~5.8`
 #
 # `~` 只放宽最后一段修订号，上游版本变了照样失败 —— 那正是要的：Engine 变了得先对一下宿主。
 # 2026-10-26 对过：宿主 Engine 29.6.2 / Compose v5.1.3，容器里给 29.9.2 / 5.6.1。
+# 2026-12-14：容器里跟到 29.10.2 / 5.8.1（宿主没动，仍 29.6.2 / 5.1.3）。
 # CLI 比 daemon 新一点是常规操作（CLI 只经 socket 说 API，向下兼容）；反过来 daemon 比 CLI 新很多才要担心。
-RUN apk add --no-cache ca-certificates tzdata bash util-linux docker-cli~29.9 docker-cli-compose~5.6
+RUN apk add --no-cache ca-certificates tzdata bash util-linux docker-cli~29.10 docker-cli-compose~5.8
 COPY --from=rclone /usr/local/bin/rclone /usr/local/bin/rclone
 # WORKDIR 必须在 COPY 之前：不然 node_modules 会落到 /node_modules，node 找不到（模块解析从 /app 往上找）
 WORKDIR /app
