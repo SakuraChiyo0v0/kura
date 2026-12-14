@@ -293,6 +293,17 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
       cards,
       `visibility=${await js<string>('document.visibilityState')} 主进程快照应用数=${await js<number>('window.kura.mirror.snapshot().then(s => s?.containers.length ?? -1)')} 入口数=${await js<number>('window.kura.mirror.snapshot().then(s => s?.services.length ?? -1)')} 卡片数=${await js<number>(`document.querySelectorAll('[data-testid="service-card"]').length`)}`,
     )
+    // 布局不能出现「整排空洞」：以前用 JS 瀑布流给每张卡算 grid-row-end 跨度，
+    // 卡片全在 DOM 里（数量断言是绿的）、但第一排之后的卡被推到 1500px 以外，页面上看起来只有一排。
+    // 这里量的是相邻两排的间距，超过一张卡的高度就说明中间空了一整排。
+    const rows = await js<{ ok: boolean; maxGap: number; maxHeight: number; rows: number }>(`(() => {
+      const rects = [...document.querySelectorAll('[data-page="mirror"] [data-testid="service-card"]')].map((c) => c.getBoundingClientRect())
+      const ys = [...new Set(rects.map((r) => Math.round(r.y)))].sort((a, b) => a - b)
+      const maxHeight = Math.max(...rects.map((r) => Math.round(r.height)))
+      const maxGap = ys.length > 1 ? Math.max(...ys.slice(1).map((y, i) => y - ys[i])) : 0
+      return { ok: maxGap <= maxHeight + 40, maxGap, maxHeight, rows: ys.length }
+    })()`)
+    check('服务卡片之间没有整排空洞', rows.ok, JSON.stringify(rows))
     const portA = Number(process.env.SMOKE_PORT_A)
     const viaMirror = await httpGet(`http://127.0.0.1:${portA}/`)
     check('本机端口转发到 NAS 应用', viaMirror.status === 200 && viaMirror.body.includes('fake openlist'), `${viaMirror.status} ${viaMirror.body.slice(0, 80)}`)
