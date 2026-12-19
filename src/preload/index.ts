@@ -42,6 +42,13 @@ function readBootstrap(): KuraBootstrap | null {
 
 const kura: KuraBridge = {
   bootstrap: readBootstrap(),
+  onNavigate(listener) {
+    const handler = (_event: unknown, page: string) => {
+      if (page === 'files' || page === 'mirror') listener(page)
+    }
+    ipcRenderer.on(ch.navigate, handler)
+    return () => ipcRenderer.off(ch.navigate, handler)
+  },
   appInfo: () => invoke<AppInfo>(ch.appInfo),
   changelog: () => invoke<string>(ch.changelog),
   quit: () => invoke<void>(ch.quit),

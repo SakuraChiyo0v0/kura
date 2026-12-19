@@ -68,6 +68,7 @@ export const kuraChannels = {
   mirrorSnapshot: 'kura:mirror:snapshot',
   /** 主进程推送：映射状态有变化（新服务挂上、开关、同步结果、链路切换） */
   mirrorChanged: 'kura:mirror:changed',
+  navigate: 'kura:navigate',
   /** 同步通道：preload 在页面脚本跑之前拿到「配了没有」，第一帧就画对 */
   bootstrap: 'kura:bootstrap',
   mirrorSetMode: 'kura:mirror:set-mode',
@@ -457,6 +458,7 @@ export interface KuraBootstrap {
 export interface KuraBridge {
   /** 页面加载前就已取好；第一帧直接用，不用等一次异步往返 */
   bootstrap: KuraBootstrap | null
+  onNavigate(listener: (page: 'files' | 'mirror') => void): () => void
   appInfo(): Promise<AppInfo>
   /** 打进包里的更新日志原文（解析见 shared/changelog.ts） */
   changelog(): Promise<string>

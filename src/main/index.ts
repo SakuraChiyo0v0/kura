@@ -242,10 +242,15 @@ const windows = createWindowManager<BrowserWindow>({
   },
 })
 
-function showMainWindow(): void {
+function showMainWindow(page?: 'files' | 'mirror'): void {
   const window = windows.ensure('main')
   if (!window.isVisible()) window.show()
   windows.focus('main')
+  if (page) {
+    const navigate = () => window.webContents.send(ch.navigate, page)
+    if (window.webContents.isLoadingMainFrame()) window.webContents.once('did-finish-load', navigate)
+    else navigate()
+  }
 }
 
 let stopping: Promise<void> | undefined
@@ -275,6 +280,8 @@ const tray = createTrayManager<Tray>({
   buildMenu: () =>
     Menu.buildFromTemplate([
       { label: '打开 Kura', click: () => showMainWindow() },
+      { label: '文件', enabled: connection.summary().configured, click: () => showMainWindow('files') },
+      { label: '服务映射', enabled: connection.summary().configured, click: () => showMainWindow('mirror') },
       { type: 'separator' },
       { label: '退出', click: () => quitApp() },
     ]),

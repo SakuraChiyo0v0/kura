@@ -9,7 +9,7 @@ export interface SmokeContext {
   window: BrowserWindow
   userData: string
   isTrayCreated(): boolean
-  showMainWindow(): void
+  showMainWindow(page?: 'files' | 'mirror'): void
   /** 本机 WebDAV 的地址 */
   davUrl(): string
   /** 冒烟里起在临时端口上的 MCP 端点（设置里默认是关的，这里显式打开来验协议） */
@@ -90,9 +90,12 @@ export async function runRestartSmoke(ctx: { window: BrowserWindow; startedAt: n
       bootstrap: Boolean(window.kura?.bootstrap?.connection?.configured),
     })`)
     check('重启不进引导页', !first.onboarding && first.bootstrap, JSON.stringify(first))
-    check('第一帧就是主界面（无空白等待）', first.title === '概览', JSON.stringify(first))
+    check('重启恢复上次工作页，跳过设置', first.title === '服务映射', JSON.stringify(first))
     check('第一帧就有服务（来自上次缓存）', first.cards >= 4, JSON.stringify(first))
     const openedMs = Date.now() - ctx.startedAt
+    // 同步时间只在概览显示，先验证首帧恢复，再回概览检查推送。
+    await js(`document.querySelector('.sk-sidebar-item[aria-label="概览"]')?.click()`)
+    await waitUntil(js, `document.querySelector('[data-testid="sync-status"]') !== null`, 2_000)
 
     // 清单接口被拖慢了：这时应该显示「正在同步」而不是空白；到了之后自动刷新（推送）
     // 认 data-testid 而不是外层类名：那条状态行现在由 Sakura UI 的 Section 渲染，类名归组件管。
@@ -150,7 +153,11 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
   const shot = async (name: string) => {
     if (!shotDir) return
     mkdirSync(shotDir, { recursive: true })
-    writeFileSync(join(shotDir, name), (await window.webContents.capturePage()).toPNG())
+    // 屏幕外窗口可能还没有可截取的首帧，先请求重绘。
+    window.webContents.setBackgroundThrottling(false)
+    window.webContents.invalidate()
+    await delay(450)
+    writeFileSync(join(shotDir, name), (await window.webContents.capturePage(undefined, { stayHidden: true })).toPNG())
   }
   /** 等页面上出现某个条件，最多 timeoutMs */
   const waitFor = async (code: string, timeoutMs = 8_000): Promise<boolean> => {
@@ -398,7 +405,16 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
 
     // ⑦b v0.2 文件：经映射层的 WebDAV 列出 NAS 目录、进目录、新建文件夹
     const nav = (label: string) => js(`document.querySelector('.sk-sidebar-item[aria-label="${label}"]')?.click()`)
-    await nav('文件')
+    await js(`window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, cancelable: true }))`)
+    check('Ctrl+K 打开快速前往', await waitFor(`document.querySelector('.sk-command-input input') !== null`))
+    await js(`(() => {
+      const input = document.querySelector('.sk-command-input input')
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, '收藏')
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+    })()`)
+    check('快速前往可按收藏找到文件页', await waitFor(`document.querySelectorAll('.sk-command-item').length === 1 && document.querySelector('.sk-command-item').textContent.includes('文件')`))
+    await shot('kura-search.png')
+    await js(`document.querySelector('.sk-command-item')?.click()`)
     const listed = await waitFor(`document.querySelector('[data-testid="file-table"] tr[data-name="volume1"]') !== null`, 10_000)
     check('文件页列出 NAS 根目录', listed, await js<string>(`document.querySelector('.kura-files')?.innerText.slice(0, 200) ?? '无'`))
     await js(`[...document.querySelectorAll('[data-testid="file-table"] tr[data-name="volume1"] .kura-files__name')][0]?.click()`)
@@ -409,7 +425,21 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
     await fill('名称', 'smoke-新建')
     await js(`document.querySelector('.kura-files__name-form button[type="submit"]')?.click()`)
     check('新建文件夹', await waitFor(`document.querySelector('[data-testid="file-table"] tr[data-name="smoke-新建"]') !== null`))
+    await js(`[...document.querySelectorAll('[role="tab"]')].find(t => t.textContent.includes('本机 WebDAV'))?.click()`)
+    await waitFor(`document.querySelector('[data-testid="scope-include"]') !== null`)
+    await js(`[...document.querySelectorAll('[role="tab"]')].find(t => t.textContent.includes('浏览'))?.click()`)
+    check('返回浏览恢复到上次目录', await waitFor(`document.querySelector('[data-testid="file-table"] tr[data-name="smoke-新建"]') !== null`))
+    await delay(350)
     await shot('v0.2-文件.png')
+    await js(`document.querySelector('button[aria-label="收藏当前目录"]')?.click()`)
+    check('收藏当前目录', await waitFor(`document.querySelector('.kura-favorites button[aria-label="打开 /volume1"]') !== null`))
+    await js(`document.querySelector('.kura-files button[aria-label="上一级"]')?.click()`)
+    await waitFor(`document.querySelector('[data-name="volume1"]') !== null`)
+    await js(`document.querySelector('.kura-favorites button')?.click()`)
+    check('从收藏直达目录', await waitFor(`document.querySelector('[data-name="smoke-新建"]') !== null`))
+    await shot('kura-favorites.png')
+    await js(`document.querySelector('.kura-favorites button[aria-label="取消收藏 /volume1"]')?.click()`)
+    check('移除收藏', await waitFor(`document.querySelector('.kura-favorites') === null`))
 
     // ⑦c v0.2 本机 WebDAV：范围现在由 NAS 那份统一管，改范围 → 外部 HTTP 验证
     const dav = ctx.davUrl()
@@ -462,6 +492,14 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
     const dialogClosed = await waitFor(`document.querySelector('[data-testid="dir-picker"]') === null`, 3_000)
     check('选中的目录进了放行列表、对话框自己关掉', picked && dialogClosed, `picked=${picked} closed=${dialogClosed}`)
     await shot('v0.8.7-目录选择器.png')
+    await js(`document.querySelector('[data-testid="scope-exclude"] [data-testid="picker-open"]')?.click()`)
+    check('目录选择器保留最近选择', await waitFor(`document.querySelector('.kura-picker__recent button')?.textContent === '/volume1'`))
+    await delay(450)
+    await shot('kura-recent.png')
+    await js(`document.querySelector('.kura-picker__recent button')?.click()`)
+    check('最近目录只导航，等待用户确认', await waitFor(`document.querySelector('[data-testid="picker-current"]')?.textContent === '选择 /volume1'`))
+    await js(`[...document.querySelectorAll('.kura-picker button')].find(b => b.textContent.trim() === '取消')?.click()`)
+    await waitFor(`document.querySelector('[data-testid="dir-picker"]') === null`)
 
     await fill('NAS 路径', '/volume1/private')
     await js(`[...document.querySelectorAll('.kura-dav .kura-rules__add button')].find(b => b.textContent.trim() === '检查')?.click()`)
@@ -1193,9 +1231,15 @@ export async function runSmoke(ctx: SmokeContext): Promise<boolean> {
     window.close()
     await delay(300)
     check('关窗只隐藏', !window.isDestroyed() && !window.isVisible())
-    ctx.showMainWindow()
+    ctx.showMainWindow('files')
     await delay(300)
     check('托盘唤回', !window.isDestroyed() && window.isVisible())
+    check('托盘直达文件', await waitFor(`document.querySelector('main[data-page="files"]') !== null`))
+    ctx.showMainWindow('mirror')
+    check('托盘直达服务映射', await waitFor(`document.querySelector('main[data-page="mirror"]') !== null`))
+    await delay(300)
+    await nav('设置')
+    check('进入设置', await waitFor(`document.querySelector('main[data-page="settings"]') !== null`))
   } catch (error) {
     check('执行异常', false, (error as Error).stack)
   } finally {

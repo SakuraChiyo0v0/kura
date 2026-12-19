@@ -995,8 +995,68 @@ body {
   display: flex;
   flex-direction: column;
   gap: 10px;
-  /* 对话框本身不滚：目录再长也不能把它撑出屏幕，列表自己滚 */
-  min-width: min(560px, 70vw);
+  min-width: 0;
+}
+
+.kura-picker__bar .kura-crumbs__seg {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+
+.kura-picker [data-testid="picker-current"] {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.kura-favorites {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  overflow-x: auto;
+}
+
+.kura-favorites > span {
+  flex: none;
+  margin: 0;
+}
+
+.kura-favorites__item {
+  display: inline-flex;
+  background: var(--sk-surface-sunken);
+  border-radius: var(--kura-radius-sm);
+}
+
+.kura-favorites__item button:first-child {
+  display: block;
+  max-width: 16em;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kura-picker__recent {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kura-picker__recent > span {
+  flex: none;
+  margin: 0;
+}
+
+.kura-picker__recent .kura-crumbs__item {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  background: var(--sk-surface-sunken);
+}
+
+.kura-picker__recent .kura-crumbs__item:hover {
+  background: var(--sk-surface-raised);
 }
 
 .kura-picker__bar {
@@ -3206,4 +3266,18 @@ body {
 /* 页头说明不限 72 个字宽：页面本身已经限宽，再收一次会让一句话在末尾折出一两个字 */
 .kura-page-header {
   max-width: none;
+}
+
+.kura-heading-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--kura-space-2);
+}
+
+.kura-app .kura-heading-row .sk-control-button {
+  min-height: 28px;
+  padding: 3px 10px;
+  font-size: var(--kura-text-sm);
 }

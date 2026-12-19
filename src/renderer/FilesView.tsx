@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ArrowUp,
   CircleAlert,
@@ -17,6 +17,7 @@ import {
   HardDrive,
   Pencil,
   RefreshCw,
+  Star,
   Trash2,
   Upload,
   X,
@@ -38,7 +39,8 @@ import {
 } from '@sakura-ui/react'
 import { SettingsCard, SettingsExpander, SettingsFooter, SettingsGroup, SettingsRow } from './settings-ui.js'
 import { humanBytes } from '../core/stats.js'
-import type { DavSettingsView, DavStatusView, FileEntry, LanDavSettingsView, LanDavStatusView, NasDirListing, NasScopeCheck, NasScopeView, Transfer } from '../shared/ipc.js'
+import { directoryHistory } from './directory-history.js'
+import type { ConnectionSummary, DavSettingsView, DavStatusView, FileEntry, LanDavSettingsView, LanDavStatusView, NasDirListing, NasScopeCheck, NasScopeView, Transfer } from '../shared/ipc.js'
 
 const icon = { size: 16, strokeWidth: 1.7, 'aria-hidden': true } as const
 
@@ -141,8 +143,17 @@ function TransferList({ transfers, onCancel }: { transfers: Transfer[]; onCancel
   )
 }
 
+const HistoryContext = createContext<ReturnType<typeof directoryHistory> | null>(null)
+
 function Browser() {
+  const history = useContext(HistoryContext)!
+  const [favorites, setFavorites] = useState(history.favorites)
   const toast = useToast()
+  function toggleFavorite(dir: string) {
+    const next = favorites.includes(dir) ? favorites.filter(p => p !== dir) : [...favorites, dir]
+    if (history.saveFavorites(next)) setFavorites(next)
+    else toast.notify({ title: '无法保存收藏，请检查本地存储', tone: 'error' })
+  }
   const [path, setPath] = useState('/')
   const [entries, setEntries] = useState<FileEntry[] | null>(null)
   const [error, setError] = useState('')
@@ -153,15 +164,28 @@ function Browser() {
   const [transfers, setTransfers] = useState<Transfer[]>([])
 
   // 只认最后一次 load：连点两个文件夹时，先发的那次晚回来不能把界面拉回去
+  const pathRef = useRef('/')
   const loadSeq = useRef(0)
-  const load = useCallback(async (target: string) => {
+  const load = useCallback(async (target: string, restore = false) => {
     if (!window.kura) return
     const seq = ++loadSeq.current
     setLoading(true)
     try {
-      const listing = await window.kura.files.list(target)
+      let listing
+      try {
+        listing = await window.kura.files.list(target)
+      } catch (err) {
+        if (!restore || target === '/' || seq !== loadSeq.current) throw err
+        listing = await window.kura.files.list('/')
+      }
       if (seq !== loadSeq.current) return
+      history.visit(listing.path)
       setPath(listing.path)
+      if (target !== pathRef.current) {
+        setQuery('')
+        setMode('idle')
+      }
+      pathRef.current = listing.path
       setEntries(listing.entries)
       setError('')
       setSelected([])
@@ -170,11 +194,12 @@ function Browser() {
     } finally {
       if (seq === loadSeq.current) setLoading(false)
     }
-  }, [])
+  }, [history])
 
   useEffect(() => {
-    void load('/')
-  }, [load])
+    void load(history.last(), true)
+    return () => { loadSeq.current++ }
+  }, [history, load])
 
   // 上一轮看到的传输里有没有在跑的：放 ref 里比较，不在 setState 的 updater 里做副作用
   // （updater 必须是纯函数，StrictMode 下会被调两次，副作用就跟着跑两次）
@@ -235,6 +260,13 @@ function Browser() {
       <div className="kura-toolbar">
         <Button variant="ghost" icon={<ArrowUp {...icon} />} aria-label="上一级" disabled={path === '/'} onClick={() => void load(parentOf(path))} />
         <Breadcrumbs path={path} onNavigate={(p) => void load(p)} />
+        {path !== '/' && (
+          <Button variant="ghost" disabled={loading || !!error} aria-pressed={favorites.includes(path)}
+            aria-label={favorites.includes(path) ? '取消收藏当前目录' : '收藏当前目录'}
+            title={favorites.includes(path) ? '取消收藏当前目录' : '收藏当前目录'}
+            icon={<Star {...icon} fill={favorites.includes(path) ? 'currentColor' : 'none'} />}
+            onClick={() => toggleFavorite(path)} />
+        )}
         <div className="kura-toolbar__search">
           <TextField label="筛选当前目录" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="文件名" />
         </div>
@@ -259,6 +291,22 @@ function Browser() {
           上传
         </Button>
       </div>
+
+      {favorites.length > 0 && (
+        <nav className="kura-favorites" aria-label="收藏目录">
+          <span className="kura-form__note">收藏</span>
+          {favorites.map(dir => (
+            <span key={dir} className="kura-favorites__item">
+              <button type="button" className="kura-crumbs__item" title={dir} aria-label={`打开 ${dir}`}
+                aria-current={path === dir ? 'page' : undefined} onClick={() => void load(dir)}>
+                {dir.split('/').at(-1)}
+              </button>
+              <button type="button" className="kura-crumbs__item" aria-label={`取消收藏 ${dir}`}
+                title={`取消收藏 ${dir}`} onClick={() => toggleFavorite(dir)}><X {...icon} /></button>
+            </span>
+          ))}
+        </nav>
+      )}
 
       {mode === 'mkdir' && (
         <NameForm
@@ -333,7 +381,7 @@ function Browser() {
             title="打不开这个目录"
             description={error}
             action={
-              <Button variant="secondary" onClick={() => void load(path)}>
+              <Button variant="secondary" onClick={() => entries ? void load(path) : void load(history.last(), true)}>
                 重试
               </Button>
             }
@@ -440,14 +488,23 @@ function DirPicker({
     }
   }, [])
 
-  // 每次打开都从根开始：上次停在哪儿不重要，重要的是这次能挑到任意位置
+  const history = useContext(HistoryContext)!
+  const [recent, setRecent] = useState<string[]>([])
+  function pick(target: string) {
+    onPick(target)
+    history.pick(target)
+    onOpenChange(false)
+  }
+
   useEffect(() => {
     if (!open) return
+    setRecent(history.recent())
     setPath('/')
     setListing(null)
     setError('')
     void load('/')
-  }, [open, load])
+    return () => { seq.current++ }
+  }, [open, load, history])
 
   const parts = path.split('/').filter(Boolean)
 
@@ -455,12 +512,21 @@ function DirPicker({
     <FocusDialog
       triggerLabel={title}
       title={title}
-      description="从 NAS 的目录里挑一个；面向上级目录只用来通往放行的目录。"
+      description="点击目录名进入，点击「选这个」直接选择。"
       open={open}
       onOpenChange={onOpenChange}
       triggerClassName="kura-hidden-trigger"
     >
       <div className="kura-picker" data-testid="dir-picker">
+        {recent.length > 0 && (
+          <div className="kura-picker__recent" role="group" aria-label="最近选择">
+            <span className="kura-form__note">最近选择</span>
+            {recent.map(dir => (
+              <button key={dir} type="button" className="kura-crumbs__item" title={dir}
+                onClick={() => void load(dir)}>{dir}</button>
+            ))}
+          </div>
+        )}
         <div className="kura-picker__bar">
           <Button variant="ghost" size="sm" icon={<ArrowUp {...icon} />} aria-label="上一级" disabled={path === '/'} onClick={() => void load(parentOf(path))} />
           <nav className="kura-crumbs" aria-label="当前目录">
@@ -507,10 +573,8 @@ function DirPicker({
                   variant="ghost"
                   data-testid="picker-pick"
                   aria-label={`选择 ${entry.path}`}
-                  onClick={() => {
-                    onPick(entry.path)
-                    onOpenChange(false)
-                  }}
+                  disabled={loading}
+                  onClick={() => pick(entry.path)}
                 >
                   选这个
                 </Button>
@@ -524,11 +588,8 @@ function DirPicker({
         <div className="kura-form__actions">
           <Button
             data-testid="picker-current"
-            disabled={loading || Boolean(error)}
-            onClick={() => {
-              onPick(path)
-              onOpenChange(false)
-            }}
+            disabled={!listing || loading || Boolean(error)}
+            onClick={() => pick(path)}
           >
             {loading ? '读取中…' : `选择 ${path}`}
           </Button>
@@ -1031,18 +1092,20 @@ function NasScopePanel() {
   )
 }
 
-export function FilesView() {
-  // MotionTabs 切走会卸载内容：浏览位置放在 Browser 里随它重置是可以接受的，范围草稿在面板里同理
+export function FilesView({ connection }: { connection: ConnectionSummary }) {
+  const history = useMemo(() => directoryHistory(connection), [connection.uglinkId, connection.ugreenUser])
   const [tab, setTab] = useState('browse')
   return (
-    <MotionTabs
-      label="文件"
-      value={tab}
-      onValueChange={setTab}
-      items={[
-        { value: 'browse', label: '浏览', icon: <Folder {...icon} />, content: <Browser /> },
-        { value: 'dav', label: '本机 WebDAV', icon: <HardDrive {...icon} />, content: <LocalDavPanel /> },
-      ]}
-    />
+    <HistoryContext.Provider value={history} key={JSON.stringify([connection.uglinkId, connection.ugreenUser])}>
+      <MotionTabs
+        label="文件"
+        value={tab}
+        onValueChange={setTab}
+        items={[
+          { value: 'browse', label: '浏览', icon: <Folder {...icon} />, content: <Browser /> },
+          { value: 'dav', label: '本机 WebDAV', icon: <HardDrive {...icon} />, content: <LocalDavPanel /> },
+        ]}
+      />
+    </HistoryContext.Provider>
   )
 }

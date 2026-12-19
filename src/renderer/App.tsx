@@ -31,6 +31,7 @@ import { McpSection } from './McpView.js'
 import { MirrorView } from './MirrorView.js'
 import { ModulesView } from './ModulesView.js'
 import { OverviewView } from './OverviewView.js'
+import { PageSearch } from './PageSearch.js'
 import { StartupProgress } from './StartupProgress.js'
 import { TerminalView } from './TerminalView.js'
 import { UpdateReadyToast, UpdatesSection, WhatsNew } from './UpdatesView.js'
@@ -164,9 +165,23 @@ function Onboarding({ onSaved }: { onSaved: (summary: ConnectionSummary) => void
 
 function Shell() {
   const { settings, set, loading } = useSettings<KuraSettings>(kuraSettingsDefaults)
-  const [activeId, setActiveId] = useState<PageId>('overview')
   const { summary, reload, setSummary } = useConnection()
   const configured = summary?.configured === true
+  const pageKey = configured ? 'kura.page.' + JSON.stringify([summary.uglinkId, summary.ugreenUser]) : ''
+  const [activeId, setActiveId] = useState<PageId>(() => {
+    try {
+      const saved = pageKey && localStorage.getItem(pageKey)
+      if (saved === 'files' || saved === 'mirror') return saved
+    } catch { /* 无法读取时使用概览 */ }
+    return 'overview'
+  })
+  useEffect(() => {
+    if (!pageKey || !['overview', 'files', 'mirror'].includes(activeId)) return
+    try { localStorage.setItem(pageKey, activeId) } catch { /* 不阻塞导航 */ }
+  }, [activeId, pageKey])
+  useEffect(() => window.kura?.onNavigate(page => {
+    if (configured && !document.querySelector('[role="dialog"][data-open], [role="alertdialog"][data-open], dialog[open]')) setActiveId(page)
+  }), [configured])
   // 启动那一刻有没有连过 NAS：刚走完引导的新用户不弹「更新内容」（summary 第一帧就由 preload 同步取好）
   const [configuredAtStart] = useState(configured)
   const { snapshot, refresh } = useMirrorSnapshot(configured)
@@ -212,7 +227,10 @@ function Shell() {
           <MirrorView snapshot={snapshot} refresh={refresh} />
         )
       case 'files':
-        return <FilesView />
+        if (!snapshot || snapshot.phase === 'starting') {
+          return <StartupProgress snapshot={snapshot} onRetry={() => void window.kura?.mirror.retry().then(() => window.kura?.mirror.sync())} />
+        }
+        return <FilesView connection={summary} />
       case 'terminal':
         // 终端页的正文常驻在下面的 .kura-term-host 里，这里只留页头（见那里的注释）
         return null
@@ -246,9 +264,10 @@ function Shell() {
       <main className="kura-main" data-page={page.id} data-terminal-active={page.id === 'terminal' || undefined}>
         <PageTransition routeKey={page.id}>
           <header className="kura-page-header">
-            <h1 className="kura-page-title" data-testid="page-title">
-              {page.label}
-            </h1>
+            <div className="kura-heading-row">
+              <h1 className="kura-page-title" data-testid="page-title">{page.label}</h1>
+              <PageSearch onNavigate={setActiveId} />
+            </div>
             {page.id !== 'settings' && <p className="kura-page-summary">{page.summary}</p>}
           </header>
           {content}
